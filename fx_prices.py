@@ -328,6 +328,103 @@ def fetch_api(entry, usd: float) -> float | None:
     return next((v / d for d in ((1,) if cur in ("gold", "coin", "brent") or label == "hamedsaghafi.com" else (1, 10)) if v and lo <= v / d <= hi), None)  # USDT: rial feeds /10
 
 
+# ---- Dollar estimates (shown as separate cards, next to the plain dollar) ----
+AED_PEG = 3.6725  # the dirham is pegged to the dollar, so AED toman x 3.6725 ~ USD toman
+BTC_SANITY = 0.25  # an implied dollar further than 25% from the reference rate is a bad quote, not a price
+
+
+def _btc_wallex(js):
+    return next((_num(m["stats"]["lastPrice"]) for m in js["result"]["symbols"].values()
+                 if m.get("baseAsset") == "BTC" and m.get("quoteAsset") == "TMN"), None)
+
+
+def _btc_exir(js):
+    return _num(js["btc-irt"]["last"])
+
+
+def _btc_tabdeal(js):
+    return next((_num(q["IRT"]["price"]) for c, q in js["currencies"].items() if c.upper() == "BTC" and q.get("IRT")), None)
+
+
+def _btc_omp(js):  # Rial
+    return next((_num(m["price"]) for m in js["data"] if m.get("baseCurrencyId", "").upper() == "BTC"
+                 and m.get("quoteCurrencyId") == "IRR" and m.get("status") == "LISTED"), None)
+
+
+def _btc_ramz(js):  # Rial
+    return next((_num(((p.get("financial") or {}).get("last24h") or {}).get("close")) for p in js["data"]
+                 if p["quote_currency_symbol"]["en"] == "irr" and p["base_currency_symbol"]["en"].split()[0].upper() == "BTC"), None)
+
+
+def _btc_bitpin(js):
+    return next((_num(t["price"]) for t in js if t.get("symbol") == "BTC_IRT"), None)
+
+
+def _btc_nobitex(js):  # Rial
+    return _num(js["stats"]["btc-rls"]["latest"])
+
+
+# (label, url, params, parser): BTC priced in toman on Iranian exchanges (rial feeds are fixed by the sanity check below)
+BTC_TOMAN = [
+    ("wallex.ir", "https://api.wallex.ir/v1/markets", None, _btc_wallex),
+    ("exir.io", "https://api.exir.io/v2/ticker/all", None, _btc_exir),
+    ("tabdeal.org", "https://api-web.tabdeal.org/r/plots/currencies/dynamic-info/", None, _btc_tabdeal),
+    ("ompfinex.com", "https://api.ompfinex.com/v2/market", None, _btc_omp),
+    ("ramzinex.com", "https://api.ramzinex.ir/exchange/api/v1.0/exchange/pairs", None, _btc_ramz),
+    ("bitpin.ir", "https://api.bitpin.ir/api/v1/mkt/tickers/", None, _btc_bitpin),
+    ("nobitex.ir", "https://api.nobitex.ir/market/stats", {"srcCurrency": "btc", "dstCurrency": "rls"}, _btc_nobitex),
+]
+# BTC priced in dollars on global exchanges (US-friendly: GitHub runners are in the US, so no Binance.com)
+BTC_USD = [
+    ("coinbase.com", "https://api.coinbase.com/v2/prices/BTC-USD/spot", None, lambda js: _num(js["data"]["amount"])),
+    ("kraken.com", "https://api.kraken.com/0/public/Ticker", {"pair": "XBTUSD"},
+     lambda js: _num(next(iter(js["result"].values()))["c"][0])),
+    ("bitstamp.net", "https://www.bitstamp.net/api/v2/ticker/btcusd/", None, lambda js: _num(js["last"])),
+    ("gemini.com", "https://api.gemini.com/v1/pubticker/btcusd", None, lambda js: _num(js["last"])),
+]
+
+
+def fetch_btc(entry) -> float | None:
+    label, url, params, parse = entry
+    try:
+        return parse(jget(url, None, params))
+    except Exception as e:
+        print(f"fx btc {label}: {type(e).__name__} {getattr(getattr(e, 'response', None), 'status_code', '')}", file=sys.stderr)
+        return None
+
+
+def usd_from_aed(aed: dict | None) -> dict | None:
+    """Method 1: every AED source (toman) x 3.6725; the average of those is the average dirham x 3.6725."""
+    if not aed or not aed.get("sources"):
+        return None
+    out = {"id": "usd_aed", "name": "دلار تقریبی (درهم × ۳٫۶۷۲۵)",
+           **aggregate([(x["s"], x["v"] * AED_PEG) for x in aed["sources"]])}
+    out["note"] = "میانگین قیمت درهم × ۳٫۶۷۲۵ (نرخ ثابت درهم به دلار)"
+    return out
+
+
+def usd_from_btc(toman: list[tuple[str, float]], usd_prices: list[float], ref: float) -> dict | None:
+    """Method 2: average BTC in toman / average BTC in dollars. Because the dollar price is a single divisor, the
+    mean of the per-exchange ratios equals mean(BTC toman) / mean(BTC dollar). ref = the plain dollar rate, only a sanity check."""
+    usd_prices = [p for p in usd_prices if p and p > 0]
+    if not usd_prices or not toman or not ref:
+        return None
+    med = statistics.median(usd_prices)
+    usd_prices = [p for p in usd_prices if abs(p / med - 1) <= TOL]  # drop a global quote that is off
+    u = statistics.mean(usd_prices)
+    vals = []
+    for label, raw in toman:
+        v = next((raw / d for d in (1, 10) if abs(raw / d / (u * ref) - 1) <= BTC_SANITY), None)  # rial feed: /10
+        if v:
+            vals.append((label, v / u))
+    if not vals:
+        return None
+    out = {"id": "usd_btc", "name": "دلار تقریبی (از بیت‌کوین)", **aggregate(vals)}
+    btc_toman = out["avg"] * u
+    out["note"] = (f"میانگین بیت‌کوین {btc_toman:,.0f} تومان ÷ {u:,.0f} دلار ({len(usd_prices)} منبع جهانی)")
+    return out
+
+
 DEAD: set[str] = set()  # urls answering 404: no point rendering them in a browser
 
 
@@ -435,6 +532,19 @@ def run(data: dict, health: dict) -> list[str]:
             unit = USD_UNIT.get(cur)
             items.append({"id": cur, "name": name, **({"unit": unit} if unit else {}),
                           **aggregate(vals, digits=2 if unit else None)})
+    # derived dollar estimates, shown right after the plain dollar
+    with ThreadPoolExecutor(8) as ex:
+        btc_t = list(ex.map(fetch_btc, BTC_TOMAN))
+        btc_u = list(ex.map(fetch_btc, BTC_USD))
+    for entry, v in zip(BTC_TOMAN + BTC_USD, btc_t + btc_u):
+        print(f"fx btc {entry[0]}: {v or 'none'}")
+        alerts += update_health(health, f"btc|{entry[0]}", f"{entry[0]} برای بیت‌کوین", bool(v))
+    derived = [d for d in (
+        usd_from_aed(next((i for i in items if i["id"] == "aed"), None)),
+        usd_from_btc([(e[0], v) for e, v in zip(BTC_TOMAN, btc_t) if v], [v for v in btc_u if v], usd),
+    ) if d]
+    at = next((n for n, i in enumerate(items) if i["id"] == "usd"), -1) + 1
+    items[at:at] = derived
     data["fx"] = {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"), "items": items}
     print(json.dumps(data["fx"], ensure_ascii=False))
     return alerts
