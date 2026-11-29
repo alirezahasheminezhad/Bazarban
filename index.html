@@ -970,8 +970,9 @@ function renderFx(fx){
       if(!r.on) return [];
       const ok = new Map((fxOn(it)[0]?.sources||[]).map(x=>[x.s,x.ok]));
       return card(esc(it.name), fa(r.direct_n)+' منبع مستقیم', r.avg?fa(r.avg):'—', 'تومان',
-        row(r.direct_avg?fa(r.direct_avg):'—','میانگین منابع مستقیم') + it.sources.map(x=>srcRow(cur,{...x,ok:ok.get(x.s)},d)).join('')
-        + Object.entries(r.extra).map(([m,v])=>row(fa(v), '🧮 '+METHODS[m]+' (محاسباتی)')).join(''));
+        it.sources.map(x=>srcRow(cur,{...x,ok:ok.get(x.s)},d)).join('') + row(r.direct_avg?fa(r.direct_avg):'—','<b>میانگین منابع مستقیم</b>')
+        + Object.entries(r.extra).map(([m,v])=>row(fa(v), '🧮 '+METHODS[m]+' (محاسباتی)')).join('')
+        + row(r.avg?fa(r.avg):'—', `<b>میانگین نهایی (${fa(r.n)} مقدار)</b>`));
     }
     return fxOn(it).map(i=>card(esc(i.name), i.conf==null ? 'تک‌منبع' : 'اطمینان '+fa(i.conf)+'٪ · '+fa(i.k)+' از '+fa(i.n), fa(i.avg,d), esc(i.unit||'تومان'),
       i.sources.map(x=>row(fa(x.v,d), `<span dir="ltr">${esc(x.s)}</span>`, x.ok?'':' bad')).join('')));
@@ -979,11 +980,12 @@ function renderFx(fx){
   const a = res.aed, b = res.btc, est = [];
   if(fxSet.aed) est.push(card(METHODS.aed, fa(a.n)+' منبع', a.value?fa(a.value):'—', 'تومان',
     (fx.items.find(i=>i.id==='aed')?.sources||[]).map(x=>srcRow('aed',x)).join('')
-    + row(a.avg?fa(a.avg,2):'—','میانگین درهم') + row(fa(a.factor,4),'ضریب تبدیل') + row('میانگین درهم × ضریب','فرمول')));
+    + row(a.avg?fa(a.avg):'—','<b>میانگین درهم</b>')
+    + row(a.value?`${fa(a.avg)} × ${fa(a.factor,4)} = ${fa(a.value)}`:'—','فرمول')));
   if(fxSet.btc) est.push(card(METHODS.btc, fa(b.n_irt)+' داخلی · '+fa(b.n_usd)+' جهانی', b.value?fa(b.value):'—', 'تومان',
-    (fx.btc?.toman||[]).map(x=>srcRow('btc_irt',x)).join('') + row(b.irt_avg?fa(b.irt_avg):'—','میانگین بیت‌کوین به تومان')
-    + (fx.btc?.usd||[]).map(x=>srcRow('btc_usd',x)).join('') + row(b.usd_avg?fa(b.usd_avg):'—','میانگین بیت‌کوین به دلار')
-    + row('میانگین تومان ÷ میانگین دلار','فرمول')));
+    row('','<b>قیمت تومانی بیت‌کوین</b>') + (fx.btc?.toman||[]).map(x=>srcRow('btc_irt',x)).join('') + row(b.irt_avg?fa(b.irt_avg):'—','<b>میانگین تومانی</b>')
+    + row('','<b>قیمت دلاری بیت‌کوین</b>') + (fx.btc?.usd||[]).map(x=>srcRow('btc_usd',x)).join('') + row(b.usd_avg?fa(b.usd_avg):'—','<b>میانگین دلاری</b>')
+    + row(b.value?`${fa(b.irt_avg)} ÷ ${fa(b.usd_avg)} = ${fa(b.value)}`:'—','فرمول')));
   $('estList').innerHTML = est.join('');
   $('est').hidden = !(fxSet.show_site && est.length);
   if(time) $('estList').insertAdjacentHTML('beforeend', `<div class="sub">زمان آخرین دریافت: ${time}</div>`);

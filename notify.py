@@ -125,14 +125,19 @@ def calc_details(res: dict, s: dict) -> list[str]:
         r = res[m]
         out.append(f"🧮 {title}")
         if m == "aed":
-            out += [f"• {x['s']}: {fa(x['v'])}" for x in items.get("aed", [])]
+            out += [f"📌 {x['s']}: {fa(x['v'])} تومان" for x in items.get("aed", [])]
             if r["value"]:
-                out.append(f"میانگین درهم ({fa(r['n'])} منبع): {fa(r['avg'], 2)} × {num(r['factor'], 4)} = {fa(r['value'])} تومان")
+                out += [f"📊 میانگین درهم ({fa(r['n'])} منبع): {fa(r['avg'])} تومان",
+                        f"➗ {fa(r['avg'])} × {num(r['factor'], 4)}",
+                        f"💵 دلار تقریبی از درهم: {fa(r['value'])} تومان"]
         else:
-            out += [f"• {x['s']}: {fa(x['v'])} تومان" for x in items.get("btc_irt", [])]
-            out += [f"• {x['s']}: {fa(x['v'])} دلار" for x in items.get("btc_usd", [])]
+            for group, head, unit, key, n in (("btc_irt", "قیمت تومانی بیت‌کوین", "تومان", "irt_avg", "n_irt"),
+                                              ("btc_usd", "قیمت دلاری بیت‌کوین", "دلار", "usd_avg", "n_usd")):
+                out += [f"▫️ {head}:", *[f"📌 {x['s']}: {fa(x['v'])} {unit}" for x in items.get(group, [])]]
+                if r[key]:
+                    out.append(f"📊 میانگین ({fa(r[n])} منبع): {fa(r[key])} {unit}")
             if r["value"]:
-                out.append(f"{fa(r['irt_avg'])} تومان ({fa(r['n_irt'])} منبع) ÷ {fa(r['usd_avg'])} دلار ({fa(r['n_usd'])} منبع) = {fa(r['value'])} تومان")
+                out += [f"➗ {fa(r['irt_avg'])} ÷ {fa(r['usd_avg'])}", f"💵 دلار تقریبی از بیت‌کوین: {fa(r['value'])} تومان"]
         if not r["value"]:
             out.append("⚠️ داده‌ی معتبر کافی نیست؛ در میانگین‌ها نیامده")
         out.append(LINE)
@@ -154,28 +159,32 @@ def build_fx_message(data: dict, cfg: dict | None = None) -> str | None:
     out = ["💱 گزارش نرخ ارز و طلا", LINE]
     if summary := rate_summary(data, cfg, res):
         out += [*summary, LINE]
-    for it in items:
+    details = calc_details(res, s) if s["show_bot"] else []
+    for it in sorted(items, key=lambda i: {"usd": 0, "usdt": 1}.get(i["id"], 2)):
         cur = it["id"]
         if cur in ("usd", "usdt") and not s[cur]:
             continue
+        if cur not in ("usd", "usdt"):  # the two calculations come right after the dollar and tether
+            out, details = out + details, []
+        if cur == "aed" and s["show_bot"] and s["aed"]:
+            continue  # its sources are already listed in the dirham calculation
         unit, d = it.get("unit", "تومان"), 2 if "unit" in it else 0
         rows = [f"{'📌' if x['ok'] else '⚠️'} {x['s']}: {fa(x['v'], d)}" for x in it["sources"]]
         out.append(f"{FX_EMOJI.get(cur, '•')} {it['name']}")
         if cur in ("usd", "usdt"):
             r = res[cur]
-            out += [f"💰 میانگین نهایی: {fa(r['avg'])} تومان" if r["avg"] else "💰 منبع معتبر ندارد",
-                    f"📊 میانگین منابع مستقیم: {fa(r['direct_avg'])} ({fa(r['direct_n'])} منبع)" if r["direct_avg"] else "📊 منبع مستقیم روشنی نیست",
-                    f"🎯 اطمینان منابع مستقیم: {conf_text(it)}", *rows,
-                    *[f"🧮 {fx_rate.METHODS[m]} (محاسباتی): {fa(v)}" for m, v in r["extra"].items()]]
+            out += [*rows,
+                    f"📊 میانگین منابع مستقیم ({fa(r['direct_n'])} منبع): {fa(r['direct_avg'])} تومان" if r["direct_avg"] else "📊 منبع مستقیم روشنی نیست",
+                    f"🎯 اطمینان منابع مستقیم: {conf_text(it)}",
+                    *[f"🧮 {fx_rate.METHODS[m]}: {fa(v)} تومان" for m, v in r["extra"].items()],
+                    f"💰 میانگین نهایی ({fa(r['n'])} مقدار): {fa(r['avg'])} تومان" if r["avg"] else "💰 منبع معتبر ندارد"]
         else:
             out += [f"💰 میانگین: {fa(it['avg'], d)} {unit}", f"🎯 اطمینان: {conf_text(it)}", *rows]
         if cur == "brent":
             out += ["🔗 مرجع نمودار زنده TradingView (دیداری؛ خارج از میانگین منابع):",
                     "https://www.tradingview.com/symbols/UKOIL/"]
         out.append(LINE)
-    if s["show_bot"]:
-        out += calc_details(res, s)
-    return "\n".join(out)
+    return "\n".join(out + details)
 
 
 def build_alert_message(data: dict) -> str | None:

@@ -61,7 +61,7 @@ assert len(rows) == 1 and rows[0]["rate"] == r["rate"] and rows[0]["settings"]["
 
 # bot report: estimates appear in both lists, details only when switched on
 msg = notify.build_fx_message(data, cfg)
-assert msg.count("🧮 دلار تقریبی از درهم (محاسباتی)") == 2 and "نرخ نهایی بازاربان" in msg and "میانگین درهم" in msg
+assert msg.count("🧮 دلار تقریبی از درهم: ") == 2 and "نرخ نهایی بازاربان" in msg and "میانگین درهم" in msg
 assert "میانگین درهم" not in notify.build_fx_message(data, {**cfg, "fx": {"show_bot": False}})
 assert "میانگین نهایی تتر" not in notify.build_fx_message(data, {**cfg, "fx": {"usdt": False}})
 
@@ -81,3 +81,9 @@ assert fx_prices._btc_nobitex({"stats": {"btc-rls": {"latest": "29400000000"}}})
 assert fx_prices._btc_exir({"btc-irt": {"last": 2940000000}}) == 2940000000
 assert fx_prices._btc_bitpin([{"symbol": "BTC_IRT", "price": "2940000000"}]) == 2940000000
 print("ok")
+# owner's layout: dollar, tether, the two calculations, then the other currencies; each average after its sources
+m = notify.build_fx_message(data, cfg)
+order = [m.index(x) for x in ("💵 usd", "🪙 usdt", "🧮 دلار تقریبی از درهم\n", "🧮 دلار تقریبی از بیت‌کوین\n")]
+assert order == sorted(order) and "🇦🇪 aed" not in m and "🇦🇪 aed" in notify.build_fx_message(data, {**cfg, "fx": {"show_bot": False}})
+assert m.index("📌 a:") < m.index("میانگین منابع مستقیم") < m.index("میانگین نهایی (")
+print("layout ok")
