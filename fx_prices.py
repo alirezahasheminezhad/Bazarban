@@ -260,8 +260,8 @@ def _hamed(key, div):  # rial quotes need div=10
     return parse
 
 
-NOBITEX = "https://apiv2.nobitex.ir/market/stats"  # prices in rial (usdt pairs in USDT)
-NOBITEX_Q = {"srcCurrency": "btc,usdt", "dstCurrency": "rls,usdt"}
+# Nobitex times out from GitHub's servers, so it is read through our relay (worker-nobitex/). Rial; usdt pairs in USDT.
+NOBITEX = "https://nobitex-relay.ezaccess14ea188.workers.dev/"
 
 
 def _nobitex_usdt(js):  # Rial
@@ -277,7 +277,7 @@ API = [
     ("usdt", "ompfinex.com", "https://api.ompfinex.com/v2/market", None, None, _omp),
     ("usdt", "ramzinex.com", "https://api.ramzinex.ir/exchange/api/v1.0/exchange/pairs", None, None, _ramz),
     ("usdt", "bitpin.ir", "https://api.bitpin.ir/api/v1/mkt/tickers/", None, None, _bitpin),
-    ("usdt", "nobitex.ir", NOBITEX, None, NOBITEX_Q, _nobitex_usdt),
+    ("usdt", "nobitex.ir", NOBITEX, None, None, _nobitex_usdt),
     ("usdt", "ok-ex.io", "https://azapi.ok-ex.io/api/v1/asset/otc/tickers", None, None, _okex),
     *[(c, "guardnet.qzz.io", GUARD, None, None, _guard_cur(c)) for c in ("usd", "aed", "afn", "pkr")],
     ("usdt", "guardnet.qzz.io", GUARD, None, None, _guard_usdt),
@@ -403,7 +403,7 @@ BTC_TOMAN = [
     ("ompfinex.com", "https://api.ompfinex.com/v2/market", None, _btc_omp),
     ("ramzinex.com", "https://api.ramzinex.ir/exchange/api/v1.0/exchange/pairs", None, _btc_ramz),
     ("bitpin.ir", "https://api.bitpin.ir/api/v1/mkt/tickers/", None, _btc_bitpin),
-    ("nobitex.ir", NOBITEX, NOBITEX_Q, _btc_nobitex),
+    ("nobitex.ir", NOBITEX, None, _btc_nobitex),
 ]
 # BTC priced in dollars on global exchanges (US-friendly: GitHub runners are in the US, so no Binance.com)
 BTC_USD = [
@@ -412,7 +412,7 @@ BTC_USD = [
      lambda js: _num(next(iter(js["result"].values()))["c"][0])),
     ("bitstamp.net", "https://www.bitstamp.net/api/v2/ticker/btcusd/", None, lambda js: _num(js["last"])),
     ("gemini.com", "https://api.gemini.com/v1/pubticker/btcusd", None, lambda js: _num(js["last"])),
-    ("nobitex.ir (تتری)", NOBITEX, NOBITEX_Q, _btc_nobitex_usd),  # BTC/USDT x USDT/USD
+    ("nobitex.ir (تتری)", NOBITEX, None, _btc_nobitex_usd),  # BTC/USDT x USDT/USD
 ]
 
 
@@ -536,7 +536,7 @@ def run(data: dict, health: dict) -> list[str]:
             v = extract(c, s, texts.get(u, ""), usd)
             if v:
                 found[(c, s)] = v
-    for shared in (GUARD, HAMED):  # one reply serves many entries: fetch it once before the parallel calls
+    for shared in (GUARD, HAMED, NOBITEX):  # one reply serves many entries: fetch it once before the parallel calls
         try:
             jget(shared)
         except Exception:
