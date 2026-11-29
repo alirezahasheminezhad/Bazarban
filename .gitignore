@@ -6,3 +6,4 @@ node_modules/
 news_test.out.md
 dist/
 .offline-cache/
+fx_history.json

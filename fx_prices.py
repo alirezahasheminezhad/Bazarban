@@ -13,7 +13,7 @@ import statistics
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
@@ -24,9 +24,12 @@ try:  # Chrome TLS fingerprint: several Iranian exchanges reject plain python-re
 except ImportError:
     cffi = None
 
+import fx_rate
 from fetch_prices import HEADERS, digits_to_ascii, render_html
 
 OUTPUT = Path("data.json")
+FX_HISTORY = Path("fx_history.json")
+FX_HISTORY_DAYS = 30  # shortcut: one JSON file; move to monthly files or a database for longer comparisons
 TOL = 0.02  # sources within 2% of each other "agree"
 FAIL_ALERT = 8  # consecutive misses (runs are 15 min apart, so ~2 h) of a source that used to work before the group is told
 RENDER_BUDGET_S = 180  # total time allowed for slow browser fallbacks
@@ -393,35 +396,15 @@ def fetch_btc(entry) -> float | None:
         return None
 
 
-def usd_from_aed(aed: dict | None) -> dict | None:
-    """Method 1: every AED source (toman) x 3.6725; the average of those is the average dirham x 3.6725."""
-    if not aed or not aed.get("sources"):
-        return None
-    out = {"id": "usd_aed", "name": "دلار تقریبی (درهم × ۳٫۶۷۲۵)",
-           **aggregate([(x["s"], x["v"] * AED_PEG) for x in aed["sources"]])}
-    out["note"] = "میانگین قیمت درهم × ۳٫۶۷۲۵ (نرخ ثابت درهم به دلار)"
-    return out
-
-
-def usd_from_btc(toman: list[tuple[str, float]], usd_prices: list[float], ref: float) -> dict | None:
-    """Method 2: average BTC in toman / average BTC in dollars. Because the dollar price is a single divisor, the
-    mean of the per-exchange ratios equals mean(BTC toman) / mean(BTC dollar). ref = the plain dollar rate, only a sanity check."""
-    usd_prices = [p for p in usd_prices if p and p > 0]
-    if not usd_prices or not toman or not ref:
-        return None
-    med = statistics.median(usd_prices)
-    usd_prices = [p for p in usd_prices if abs(p / med - 1) <= TOL]  # drop a global quote that is off
-    u = statistics.mean(usd_prices)
-    vals = []
-    for label, raw in toman:
-        v = next((raw / d for d in (1, 10) if abs(raw / d / (u * ref) - 1) <= BTC_SANITY), None)  # rial feed: /10
-        if v:
-            vals.append((label, v / u))
-    if not vals:
-        return None
-    out = {"id": "usd_btc", "name": "دلار تقریبی (از بیت‌کوین)", **aggregate(vals)}
-    btc_toman = out["avg"] * u
-    out["note"] = (f"میانگین بیت‌کوین {btc_toman:,.0f} تومان ÷ {u:,.0f} دلار ({len(usd_prices)} منبع جهانی)")
+def btc_raw(toman: list[tuple[str, float]], usd: list[tuple[str, float]], ref: float) -> dict:
+    """Raw BTC quotes for fx_rate. Rial feeds are /10; ref (plain dollar) only rejects unrealistic quotes."""
+    out = {"toman": [], "usd": [{"s": s, "v": v} for s, v in usd if v and v > 0]}
+    if out["usd"]:
+        u = statistics.median(x["v"] for x in out["usd"])
+        for label, raw in toman:
+            v = next((raw / d for d in (1, 10) if abs(raw / d / (u * ref) - 1) <= BTC_SANITY), None)
+            if v:
+                out["toman"].append({"s": label, "v": v})
     return out
 
 
@@ -456,6 +439,21 @@ def update_health(health: dict, key: str, text: str, got: bool) -> list[str]:
     return alerts
 
 
+def record(data: dict, cfg: dict, history: list) -> list:
+    """Put the final rate into the 24h price history and return the longer exchange-rate history."""
+    res = fx_rate.compute(data.get("fx"), cfg)
+    rate, final = fx_rate.effective(data, cfg)
+    if final and data.get("history"):
+        last = data["history"][-1]
+        last.setdefault("ra", last.get("r"))  # keep the ArzDigital figure
+        last["r"] = rate
+    row = {"t": data["fx"]["updated"], "rate": res["rate"], "used": rate, "aed": res["aed"], "btc": res["btc"],
+           "usd": res["usd"], "usdt": res["usdt"], "settings": fx_rate.settings(cfg),
+           "off": [k for k in cfg.get("off", []) if k.startswith("fx|")]}
+    cutoff = datetime.now(timezone.utc) - timedelta(days=FX_HISTORY_DAYS)
+    return [h for h in history if datetime.fromisoformat(h["t"].replace("Z", "+00:00")) >= cutoff] + [row]
+
+
 def main() -> None:
     data = json.loads(OUTPUT.read_text(encoding="utf-8"))
     health = data.setdefault("fx_health", {})
@@ -474,7 +472,18 @@ def main() -> None:
         data["alerts"] = alerts
     else:
         data.pop("alerts", None)
+    if "fx" in data:
+        save_history(data)
     OUTPUT.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def save_history(data: dict) -> None:
+    try:
+        history = json.loads(FX_HISTORY.read_text(encoding="utf-8")) if FX_HISTORY.exists() else []
+        history = record(data, fx_rate.load_config()[0], history)
+        FX_HISTORY.write_text(json.dumps(history, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    except (ValueError, KeyError, TypeError) as e:  # a broken history file must not lose this run's prices
+        print(f"fx history: {type(e).__name__}: {e}", file=sys.stderr)
 
 
 def run(data: dict, health: dict) -> list[str]:
@@ -528,24 +537,20 @@ def run(data: dict, health: dict) -> list[str]:
         for c, s, _ in PLAN:
             if c == cur:
                 print(f"fx {cur} {s}: {found.get((c, s), 'none')}")
+        vals = list({s: (s, v) for s, v in reversed(vals)}.values())[::-1]  # one value per source: the first wins
         if vals:
             unit = USD_UNIT.get(cur)
             items.append({"id": cur, "name": name, **({"unit": unit} if unit else {}),
                           **aggregate(vals, digits=2 if unit else None)})
-    # derived dollar estimates, shown right after the plain dollar
     with ThreadPoolExecutor(8) as ex:
         btc_t = list(ex.map(fetch_btc, BTC_TOMAN))
         btc_u = list(ex.map(fetch_btc, BTC_USD))
     for entry, v in zip(BTC_TOMAN + BTC_USD, btc_t + btc_u):
         print(f"fx btc {entry[0]}: {v or 'none'}")
         alerts += update_health(health, f"btc|{entry[0]}", f"{entry[0]} برای بیت‌کوین", bool(v))
-    derived = [d for d in (
-        usd_from_aed(next((i for i in items if i["id"] == "aed"), None)),
-        usd_from_btc([(e[0], v) for e, v in zip(BTC_TOMAN, btc_t) if v], [v for v in btc_u if v], usd),
-    ) if d]
-    at = next((n for n, i in enumerate(items) if i["id"] == "usd"), -1) + 1
-    items[at:at] = derived
-    data["fx"] = {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"), "items": items}
+    data["fx"] = {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"), "items": items,
+                  "btc": btc_raw([(e[0], v) for e, v in zip(BTC_TOMAN, btc_t) if v],
+                                 [(e[0], v) for e, v in zip(BTC_USD, btc_u) if v], usd)}
     print(json.dumps(data["fx"], ensure_ascii=False))
     return alerts
 
