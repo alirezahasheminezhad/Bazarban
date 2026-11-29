@@ -128,3 +128,15 @@ with mock.patch.object(fx_prices, "jget", return_value={"data": {"amount": "0.99
 with mock.patch.object(fx_prices, "jget", side_effect=OSError):
     assert fx_prices.fetch_btc(fx_prices.BTC_USD[-1]) is None
 print("nobitex + dirham ok")
+
+# Dated pages (text as published on 2026-11-29 = 8 Azar 1405) and sarafi.af's dollar BTC
+assert fx_prices.jalali(now.date()) == (1405, 9, 8) and fx_prices.jalali(datetime(2026, 3, 21).date()) == (1405, 1, 1)
+rialxe = ("یکشنبه 8 آذر 1405 · آخرین به‌روزرسانی: 16:05 USD نرخ دلار آمریکا 298,900 301,900 1.0000 AED نرخ درهم امارات 81,370 82,190 3.6731 "
+          "INR روپیه هندوستان 3,190 3,250 AFN افغانی افغانستان 4,485 4,575 PKR روپیه پاکستان 1,070 1,092")
+assert [fx_prices.page_price(c, "rialxe.com", rialxe, 300000, now) for c in ("usd", "aed", "afn", "pkr")] == [300400, 81780, 4530, 1081]
+arz = ("آخرین ثبت : 8 آذر 1405، 16:07:59 دلار آمریکا USD 299٬400 تومان هر گرم طلای 18 عیار 18K 26٬457٬450 تومان "
+       "دلار آمریکا 29٬940٬000 درهم امارات 82٬200 سکه امامی 269٬180٬950")
+assert [fx_prices.page_price(c, "arzesh.app", arz, 300000, now) for c in ("usd", "aed", "gold", "coin")] == [299400, 82200, 26457450, 269180950]
+assert fx_prices.page_price("usd", "arzesh.app", arz.replace("8 آذر", "5 آذر"), 300000, now) is None  # old page
+assert fx_prices.sarafi_btc("BTC Bitcoin 58,720.00 ▼ 0.88%") == 58720 and fx_prices.sarafi_btc("") is None
+print("new pages ok")

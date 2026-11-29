@@ -14,7 +14,7 @@ import sys
 import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
@@ -74,7 +74,18 @@ PLAN = [
     *[(c, "pishkhanak.com", "https://pishkhanak.com/economy") for c in ("usd", "usdt", "gold", "coin", "brent")],
     *[(c, "yekrial.com", "https://yekrial.com/") for c in ("usd", "aed", "afn")],  # no PKR, gold or coin there
     ("brent", "tradingeconomics.com", "https://tradingeconomics.com/commodity/brent-crude-oil"),
+    *[(c, "rialxe.com", "https://rialxe.com/currencies/") for c in ("usd", "aed", "afn", "pkr")],
+    *[(c, "arzesh.app", "https://arzesh.app/fa/") for c in ("usd", "aed", "gold", "coin")],
 ]
+# Dated pages read by exact row names (toman); two numbers are buy and sell -> their middle.
+PAGE_RX = {
+    "rialxe.com": {c: name + r" ([\d,]+) ([\d,]+)" for c, name in (
+        ("usd", "دلار آمریکا"), ("aed", "درهم امارات"), ("afn", "افغانی افغانستان"), ("pkr", "روپیه پاکستان"))},
+    "arzesh.app": {c: name + r" (\d[\d٬,]*)" for c, name in (
+        ("usd", "دلار آمریکا(?: USD)?"), ("aed", "درهم امارات"), ("gold", "طلای 18 عیار(?: 18K)?"), ("coin", "سکه امامی"))},
+}
+J_MONTHS = ("فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند")
+SARAFI = "https://sarafi.af/fa"  # only its dollar BTC price: its toman rate (2 digits, per 1000) is ~4% off the market
 KEYWORD = {("brent", "tradingeconomics.com"): r"Actual"}  # the page header: "Actual 95.107"
 NUM = re.compile(r"\d[\d,٬]*(?:[.٫]\d+)?")
 
@@ -118,7 +129,36 @@ def bounds(cur: str, usd: float):
     return (exp(usd) * (1 - tol), exp(usd) * (1 + tol)) if exp else (1e6, 1e9)  # gold: wide
 
 
+def jalali(day: date) -> tuple[int, int, int]:
+    """Gregorian -> Iranian calendar (year, month, day)."""
+    y2 = day.year + (day.month > 2)
+    n = (355666 + 365 * day.year + (y2 + 3) // 4 - (y2 + 99) // 100 + (y2 + 399) // 400 + day.day
+         + (0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)[day.month - 1])
+    y, n = -1595 + 33 * (n // 12053), n % 12053
+    y, n = y + 4 * (n // 1461), n % 1461
+    if n > 365:
+        y, n = y + (n - 1) // 365, (n - 1) % 365
+    return (y, 1 + n // 31, 1 + n % 31) if n < 186 else (y, 7 + (n - 186) // 30, 1 + (n - 186) % 30)
+
+
+def page_price(cur: str, label: str, text: str, usd: float, now: datetime | None = None) -> float | None:
+    """A price from a dated page; ignored unless the page's own date is today or yesterday in Tehran."""
+    today = ((now or datetime.now(timezone.utc)) + timedelta(hours=3, minutes=30)).date()
+    stamp = re.search(rf"(\d{{1,2}}) ({'|'.join(J_MONTHS)}) (1[34]\d\d)", text)
+    if not stamp or (int(stamp[3]), J_MONTHS.index(stamp[2]) + 1, int(stamp[1])) not in (jalali(today), jalali(today - timedelta(days=1))):
+        return None
+    m = re.search(PAGE_RX[label][cur], text)
+    if not m:
+        return None
+    nums = [float(g.replace(",", "").replace("٬", "")) for g in m.groups()]
+    v = sum(nums) / len(nums)
+    lo, hi = bounds(cur, usd)
+    return v if lo <= v <= hi else None
+
+
 def extract(cur: str, label: str, text: str, usd: float) -> float | None:
+    if label in PAGE_RX:
+        return page_price(cur, label, text, usd)
     lo, hi = bounds(cur, usd)
     wide = cur in ("gold", "coin", "brent")  # never /10 by guess: the unit is fixed per site
     div = (10,) if wide and label == "tgju.org" else (1,) if wide else (1, 10)
@@ -425,6 +465,11 @@ def fetch_btc(entry) -> float | None:
         return None
 
 
+def sarafi_btc(text: str) -> float | None:
+    m = re.search(r"BTC Bitcoin ([\d,]+(?:\.\d+)?)", text)
+    return _num(m[1]) if m else None  # no timestamp there: fx_rate's 2% median filter drops a stale one
+
+
 def btc_raw(toman: list[tuple[str, float]], usd: list[tuple[str, float]], ref: float) -> dict:
     """Raw BTC quotes for fx_rate. Rial feeds are /10; ref (plain dollar) only rejects unrealistic quotes."""
     out = {"toman": [], "usd": [{"s": s, "v": v} for s, v in usd if v and v > 0]}
@@ -517,7 +562,7 @@ def save_history(data: dict) -> None:
 
 def run(data: dict, health: dict) -> list[str]:
     usd = float(data["usd_toman"])
-    urls = sorted({u for _, _, u in PLAN})
+    urls = sorted({u for _, _, u in PLAN} | {SARAFI})
     with ThreadPoolExecutor(8) as ex:
         texts = dict(zip(urls, ex.map(fetch_plain, urls)))
     found: dict[tuple[str, str], float] = {}
@@ -574,12 +619,14 @@ def run(data: dict, health: dict) -> list[str]:
     with ThreadPoolExecutor(8) as ex:
         btc_t = list(ex.map(fetch_btc, BTC_TOMAN))
         btc_u = list(ex.map(fetch_btc, BTC_USD))
-    for entry, v in zip(BTC_TOMAN + BTC_USD, btc_t + btc_u):
+    btc_u.append(sarafi_btc(texts.get(SARAFI, "")))
+    usd_book = BTC_USD + [("sarafi.af",)]
+    for entry, v in zip(BTC_TOMAN + usd_book, btc_t + btc_u):
         print(f"fx btc {entry[0]}: {v or 'none'}")
         alerts += update_health(health, f"btc|{entry[0]}", f"{entry[0]} برای بیت‌کوین", bool(v))
     data["fx"] = {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"), "items": items,
                   "btc": btc_raw([(e[0], v) for e, v in zip(BTC_TOMAN, btc_t) if v],
-                                 [(e[0], v) for e, v in zip(BTC_USD, btc_u) if v], usd)}
+                                 [(e[0], v) for e, v in zip(usd_book, btc_u) if v], usd)}
     print(json.dumps(data["fx"], ensure_ascii=False))
     return alerts
 
