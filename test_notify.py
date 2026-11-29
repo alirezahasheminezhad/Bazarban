@@ -7,7 +7,7 @@ from pathlib import Path
 
 from fetch_prices import trim_history, expiry_key, _candidate_rows
 from fx_prices import aggregate, find_price, extract
-from notify import build_alert_message, build_fx_message, build_message, stale_alert
+from notify import plain as notify_plain, build_alert_message, build_fx_message, build_message, stale_alert
 from fx_prices import update_health
 import fx_prices
 
@@ -49,12 +49,12 @@ with mock.patch.object(fx_prices, "jget", return_value=hm):
     got = {e[0]: fx_prices.fetch_api(e, 294000) for e in fx_prices.API if e[1] == "hamedsaghafi.com"}
 assert got["usd"] == 293890 and got["brent"] == 95.001 and got["pkr"] == 1054.2 and got["gold"] is None
 oil = {"id": "brent", "name": "نفت برنت", "unit": "دلار", **aggregate([("a", 94.67), ("b", 95.001)], digits=2)}
-oil_message = build_fx_message({"fx": {"items": [oil]}})
+oil_message = notify_plain(build_fx_message({"fx": {"items": [oil]}}))
 assert oil["avg"] == 94.84 and "میانگین: ۹۴٫۸۴ دلار" in oil_message
-assert "مرجع نمودار زنده TradingView" in oil_message
+assert "نمودار زنده TradingView" in oil_message
 assert "https://www.tradingview.com/symbols/UKOIL/" in oil_message
 assert notify.apply_off({"fx": {"items": [oil]}}, ["fx|brent|b"])["fx"]["items"][0]["avg"] == 94.67
-fx = build_fx_message({"fx": {"items": [{"id": "usd", "name": "دلار آمریکا", **r}]}})
+fx = notify_plain(build_fx_message({"fx": {"items": [{"id": "usd", "name": "دلار آمریکا", **r}]}}))
 assert "اطمینان منابع مستقیم: ۸۰٪ (۴ از ۵ منبع)" in fx and "⚠️ e: ۲۶۲٬۰۰۰" in fx and build_fx_message({}) is None
 # nabzesh API: parses price.price; gold comes per milligram (x1000); stale prices are skipped
 import fx_prices
