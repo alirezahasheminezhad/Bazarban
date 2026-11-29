@@ -55,7 +55,7 @@ assert "مرجع نمودار زنده TradingView" in oil_message
 assert "https://www.tradingview.com/symbols/UKOIL/" in oil_message
 assert notify.apply_off({"fx": {"items": [oil]}}, ["fx|brent|b"])["fx"]["items"][0]["avg"] == 94.67
 fx = build_fx_message({"fx": {"items": [{"id": "usd", "name": "دلار آمریکا", **r}]}})
-assert "اطمینان: ۸۰٪ (۴ از ۵ منبع)" in fx and "⚠️ e: ۲۶۲٬۰۰۰" in fx and build_fx_message({}) is None
+assert "اطمینان منابع مستقیم: ۸۰٪ (۴ از ۵ منبع)" in fx and "⚠️ e: ۲۶۲٬۰۰۰" in fx and build_fx_message({}) is None
 # nabzesh API: parses price.price; gold comes per milligram (x1000); stale prices are skipped
 import fx_prices
 from unittest import mock

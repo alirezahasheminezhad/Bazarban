@@ -15,6 +15,8 @@ import requests
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
+import fx_rate
+
 PRICE_FIELD = {"t": "usd_per_ton", "b": "pepper_usd_per_ton"}
 FA = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
 
@@ -85,7 +87,7 @@ def sections(p: dict, price: float, rate: float) -> list[str]:
 
 def build_message(data: dict, cfg: dict) -> str:
     """One message, one block per product, in the format the owner specified."""
-    rate = data["usd_toman"]
+    rate = fx_rate.effective(data, cfg)[0]
     blocks = []
     for k, p in cfg["products"].items():
         price = data.get(PRICE_FIELD[k])
@@ -98,25 +100,91 @@ def build_message(data: dict, cfg: dict) -> str:
 FX_EMOJI = {"usd": "💵", "usdt": "🪙", "gold": "🥇", "coin": "🏅", "afn": "🇦🇫", "pkr": "🇵🇰", "aed": "🇦🇪", "brent": "🛢️"}
 
 
-def build_fx_message(data: dict) -> str | None:
-    """Second message: currency/gold prices with the sources and the agreement confidence."""
-    items = data.get("fx", {}).get("items")
+def conf_text(it: dict) -> str:
+    return f"{fa(it['conf'])}٪ ({fa(it['k'])} از {fa(it['n'])} منبع)" if it["conf"] is not None else "فقط یک منبع"
+
+
+def rate_summary(data: dict, cfg: dict, res: dict) -> list[str]:
+    out = [f"{name}: {fa(res[c]['avg'])} تومان ({fa(res[c]['n'])} مقدار)" if res[c]["avg"] else f"{name}: منبع معتبر ندارد"
+           for c, name in (("usd", "💵 میانگین نهایی دلار"), ("usdt", "🪙 میانگین نهایی تتر")) if res[c]["on"]]
+    if res["rate"]:
+        out.append(f"⭐ نرخ نهایی بازاربان: {fa(res['rate'])} تومان")
+    rate, final = fx_rate.effective(data, cfg)
+    if not final and rate:
+        out.append(f"⚠️ قیمت تمام‌شده با دلار ارزدیجیتال حساب شده: {fa(rate)} تومان")
+    return out
+
+
+def calc_details(res: dict, s: dict) -> list[str]:
+    """Raw AED and BTC sources behind the two estimates."""
+    out = []
+    items = res["_sources"]
+    for m, title in fx_rate.METHODS.items():
+        if not s[m]:
+            continue
+        r = res[m]
+        out.append(f"🧮 {title}")
+        if m == "aed":
+            out += [f"📌 {x['s']}: {fa(x['v'])} تومان" for x in items.get("aed", [])]
+            if r["value"]:
+                out += [f"📊 میانگین درهم ({fa(r['n'])} منبع): {fa(r['avg'])} تومان",
+                        f"➗ {fa(r['avg'])} × {num(r['factor'], 4)}",
+                        f"💵 دلار تقریبی از درهم: {fa(r['value'])} تومان"]
+        else:
+            for group, head, unit, key, n in (("btc_irt", "قیمت تومانی بیت‌کوین", "تومان", "irt_avg", "n_irt"),
+                                              ("btc_usd", "قیمت دلاری بیت‌کوین", "دلار", "usd_avg", "n_usd")):
+                out += [f"▫️ {head}:", *[f"📌 {x['s']}: {fa(x['v'])} {unit}" for x in items.get(group, [])]]
+                if r[key]:
+                    out.append(f"📊 میانگین ({fa(r[n])} منبع): {fa(r[key])} {unit}")
+            if r["value"]:
+                out += [f"➗ {fa(r['irt_avg'])} ÷ {fa(r['usd_avg'])}", f"💵 دلار تقریبی از بیت‌کوین: {fa(r['value'])} تومان"]
+        if not r["value"]:
+            out.append("⚠️ داده‌ی معتبر کافی نیست؛ در میانگین‌ها نیامده")
+        out.append(LINE)
+    return out
+
+
+def build_fx_message(data: dict, cfg: dict | None = None) -> str | None:
+    """Second message: final rates, then currency/gold prices with their sources. data is already filtered by apply_off."""
+    cfg = cfg or {}
+    fx = data.get("fx", {})
+    items = fx.get("items")
     if not items:
         return None
-    line = "━" * 20
-    out = ["💱 گزارش نرخ ارز و طلا", line]
-    for it in items:
-        conf = f"{fa(it['conf'])}٪ ({fa(it['k'])} از {fa(it['n'])} منبع)" if it["conf"] is not None else "فقط یک منبع"
+    s, res = fx_rate.settings(cfg), fx_rate.compute(fx, cfg)
+    off = set(cfg.get("off") or [])
+    btc = fx.get("btc") or {}
+    res["_sources"] = {"aed": next((i["sources"] for i in items if i["id"] == "aed"), []),
+                       **{g: [x for x in btc.get(k, []) if f"fx|{g}|{x['s']}" not in off] for g, k in (("btc_irt", "toman"), ("btc_usd", "usd"))}}
+    out = ["💱 گزارش نرخ ارز و طلا", LINE]
+    if summary := rate_summary(data, cfg, res):
+        out += [*summary, LINE]
+    details = calc_details(res, s) if s["show_bot"] else []
+    for it in sorted(items, key=lambda i: {"usd": 0, "usdt": 1}.get(i["id"], 2)):
+        cur = it["id"]
+        if cur in ("usd", "usdt") and not s[cur]:
+            continue
+        if cur not in ("usd", "usdt"):  # the two calculations come right after the dollar and tether
+            out, details = out + details, []
+        if cur == "aed" and s["show_bot"] and s["aed"]:
+            continue  # its sources are already listed in the dirham calculation
         unit, d = it.get("unit", "تومان"), 2 if "unit" in it else 0
-        out += [f"{FX_EMOJI.get(it['id'], '•')} {it['name']}",
-                f"💰 میانگین: {fa(it['avg'], d)} {unit}",
-                f"🎯 اطمینان: {conf}",
-                *[f"{'📌' if x['ok'] else '⚠️'} {x['s']}: {fa(x['v'], d)}" for x in it["sources"]]]
-        if it["id"] == "brent":
+        rows = [f"{'📌' if x['ok'] else '⚠️'} {x['s']}: {fa(x['v'], d)}" for x in it["sources"]]
+        out.append(f"{FX_EMOJI.get(cur, '•')} {it['name']}")
+        if cur in ("usd", "usdt"):
+            r = res[cur]
+            out += [*rows,
+                    f"📊 میانگین منابع مستقیم ({fa(r['direct_n'])} منبع): {fa(r['direct_avg'])} تومان" if r["direct_avg"] else "📊 منبع مستقیم روشنی نیست",
+                    f"🎯 اطمینان منابع مستقیم: {conf_text(it)}",
+                    *[f"🧮 {fx_rate.METHODS[m]}: {fa(v)} تومان" for m, v in r["extra"].items()],
+                    f"💰 میانگین نهایی ({fa(r['n'])} مقدار): {fa(r['avg'])} تومان" if r["avg"] else "💰 منبع معتبر ندارد"]
+        else:
+            out += [f"💰 میانگین: {fa(it['avg'], d)} {unit}", f"🎯 اطمینان: {conf_text(it)}", *rows]
+        if cur == "brent":
             out += ["🔗 مرجع نمودار زنده TradingView (دیداری؛ خارج از میانگین منابع):",
                     "https://www.tradingview.com/symbols/UKOIL/"]
-        out.append(line)
-    return "\n".join(out)
+        out.append(LINE)
+    return "\n".join(out + details)
 
 
 def build_alert_message(data: dict) -> str | None:
@@ -161,7 +229,7 @@ def build_world_messages(data: dict, cfg: dict) -> list[str]:
     w = data.get("world")
     if not w:
         return []
-    rate = data.get("usd_toman") or 0
+    rate = fx_rate.effective(data, cfg)[0]
     inr = float(data.get("inr_to_usd") or 0)
     pkr = next((i["avg"] for i in data.get("fx", {}).get("items", []) if i["id"] == "pkr"), 0)
     prods = cfg.get("products", {})
@@ -340,9 +408,11 @@ if __name__ == "__main__":
         if msg:
             send(msg)
         raise SystemExit(0)
-    cfg = json.load(open("config.json", encoding="utf-8"))
+    cfg, cfg_ok = fx_rate.load_config()
+    if not cfg_ok:
+        data["alerts"] = [*data.get("alerts", []), "⚠️ فایل تنظیمات (config.json) خراب است؛ تنظیمات پیش‌فرض ارز استفاده شد و گزارش قیمت تمام‌شده ارسال نشد."]
     data = apply_off(data, cfg.get("off", []))
-    texts = [t for t in (build_message(data, cfg), build_fx_message(data), *build_world_messages(data, cfg), build_alert_message(data)) if t]  # separate messages
+    texts = [t for t in (build_message(data, cfg), build_fx_message(data, cfg), *build_world_messages(data, cfg), build_alert_message(data)) if t]  # separate messages
     if "--dry" in sys.argv:
         print("\n\n=====\n\n".join(texts))
         raise SystemExit

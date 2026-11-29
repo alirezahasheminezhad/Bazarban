@@ -14,6 +14,7 @@
 :root{--bg:#eef2f8;--shell:#fff;--card:#f5f8fc;--line:#e2e8f0;--ink:#0f172a;--mute:#5b6a85;--acc:#1d5eea;--navy:#14214f;--soft:#e0e9ff;--shadow:0 10px 30px -12px rgba(20,33,79,.14)}
 html{scroll-behavior:smooth}
 *{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
 body{font-family:Vazirmatn,Tahoma,sans-serif;background:var(--bg) radial-gradient(1200px 600px at 100% -10%,rgba(29,94,234,.07),transparent 60%) no-repeat;color:var(--ink);padding:20px clamp(12px,3vw,40px);line-height:1.6;font-size:14px;min-height:100vh}
 .shell{max-width:1440px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
 .top{display:grid;grid-template-columns:minmax(0,1fr);gap:28px}
@@ -160,7 +161,7 @@ dialog::backdrop{background:#0006}
       <section class="stat" aria-label="خلاصه">
         <div class="st dk"><span>زردچوبه · قیمت نهایی هر کیلو</span><b id="s_t">—</b><small id="s_tSub"></small></div>
         <div class="st"><span>فلفل سیاه · قیمت نهایی هر کیلو</span><b id="s_b">—</b><small id="s_bSub"></small></div>
-        <div class="st"><span>نرخ دلار</span><b id="s_rate">—</b><small id="s_rateSub"></small></div>
+        <div class="st"><span>نرخ ارز محاسبات</span><b id="s_rate">—</b><small id="s_rateSub"></small></div>
         <div class="st"><span>زردچوبه · قیمت جهانی</span><b id="s_wt">—</b><small id="s_wtSub"></small></div>
         <div class="st"><span>فلفل سیاه · قیمت جهانی</span><b id="s_wb">—</b><small id="s_wbSub"></small></div>
         <div class="st"><span>ارزش کل دو محموله</span><b id="s_sum">—</b><small id="s_sumSub"></small></div>
@@ -170,11 +171,18 @@ dialog::backdrop{background:#0006}
     <div class="card">
       <div class="ch"><span class="ico"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg></span>نرخ ارز (مشترک بین هر دو محصول)<span class="tag" id="tagR" data-act="autoRate">در انتظار دریافت</span></div>
       <div class="fld"><label for="rate">تومان به ازای هر دلار</label><input id="rate" inputmode="decimal" value="120000"></div>
-      <div class="sub">هزینه تبدیل ارز را در فهرست هزینه‌ها بیاور · منبع نرخ ارز: ارزدیجیتال</div>
+      <div class="sub">هزینه تبدیل ارز را در فهرست هزینه‌ها بیاور · <span id="rateSrc">در انتظار دریافت</span></div>
     </div>
   </section>
 
   <section class="cols" id="cols"></section>
+
+  <section class="grid" id="est" hidden>
+    <div class="card">
+      <div class="ch">محاسبات دلار تقریبی</div>
+      <div class="fxg" id="estList"></div>
+    </div>
+  </section>
 
   <section class="grid" id="oil">
     <div class="card">
@@ -209,11 +217,12 @@ dialog::backdrop{background:#0006}
   <aside class="side" id="fx" hidden>
     <div class="side-h">
       <h3><span class="ico"><svg viewBox="0 0 24 24"><path d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span>نرخ ارز و طلا</h3>
-      <div class="sub">میانگین همه‌ی منابع؛ اطمینان = سهم منابعی که تا ۲٪ به هم نزدیک‌اند. منبع کمرنگ با بقیه فاصله دارد.</div>
+      <div class="sub">میانگین‌های نهایی دلار و تتر شامل دو برآورد محاسباتی (🧮) هم هستند. اطمینان = سهم منابعی که تا ۲٪ به هم نزدیک‌اند. منبع کمرنگ با بقیه فاصله دارد.</div>
       <span class="tag" id="fxTag"></span>
     </div>
     <div class="side-b">
       <div class="fxs" id="fxLive" hidden></div>
+      <div class="fxg" id="fxSum"></div>
       <div class="fxg" id="fxList"></div>
     </div>
   </aside>
@@ -224,7 +233,7 @@ dialog::backdrop{background:#0006}
 
 <dialog id="setDlg" aria-labelledby="setTitle">
   <h2 id="setTitle" style="font-size:18px">تنظیمات منابع</h2>
-  <div class="sub">منبع خاموش در صفحه نمایش داده نمی‌شود و در میانگین ارز و طلا حساب نمی‌شود. برای اعمال روی پیام تلگرام/روبیکا «ذخیره برای ربات» را بزنید.</div>
+  <div class="sub">منبع خاموش در هیچ میانگینی حساب نمی‌شود. این تنظیمات با ربات مشترک است: برای اعمال روی محاسبات ربات و دستگاه‌های دیگر «ذخیره برای ربات» را بزن.</div>
   <div id="setList"></div>
   <div style="display:flex;gap:10px;flex-wrap:wrap">
     <button class="btn" type="button" data-act="cfg">ذخیره برای ربات</button>
@@ -673,8 +682,10 @@ document.addEventListener('input',e=>{
   if(t.id==='rate'){
     autoRate = false;
     setRateTag('دستی');
+    $('rateSrc').textContent = 'نرخ دستی همین مرورگر';
   }
 
+  if(t.dataset.fx) return;
   if(t.inputMode==='decimal') fmtInput(t);
   if(t.dataset.i!==undefined) setCost(t);
 
@@ -725,9 +736,8 @@ document.addEventListener('click',e=>{
 
   if(d.act==='autoRate' && !autoRate){
     autoRate = true;
-    if(lastMarket && lastMarket.rate>0) $('rate').value = group(String(lastMarket.rate));
     setRateTag('خودکار');
-    calcAll();
+    syncRate();
     saveState();
   }
 
@@ -775,7 +785,7 @@ const botConfig = () => JSON.stringify({products:Object.fromEntries(KEYS.map(k=>
   tons:num(g('tons',k).value), cnt:num(g('cnt',k).value),
   oon:g('oon',k).checked?1:0, opct:num(g('opct',k).value), ofix:num(g('ofix',k).value),
   costs:P[k].costs
-}])), off:[...off]},null,2)+'\n';
+}])), off:[...off], fx:{...fxSet, rev:new Date().toISOString()}},null,2)+'\n';
 
 async function saveForBot(){
   let pass;
@@ -784,10 +794,13 @@ async function saveForBot(){
   if(!pass) return;
   if(!confirm('هزینه‌ها و منابع روشن/خاموشِ همین مرورگر جایگزین تنظیمات ربات شود؟')) return;
   try{
+    if(await loadRemoteCfg()) return alert('تنظیمات ربات از جای دیگری تغییر کرده بود و حالا در صفحه بارگذاری شد؛ تغییرتان را دوباره بزنید و ذخیره کنید.');
+    const config = JSON.parse(botConfig());
     const r = await fetch(GATE_URL,{method:'POST',headers:{Authorization:'Bearer '+pass,'Content-Type':'application/json'},
-      body:JSON.stringify({action:'bazarban-config',config:JSON.parse(botConfig())})});
+      body:JSON.stringify({action:'bazarban-config',config})});
     if(!r.ok) throw Object.assign(new Error((await r.json().catch(()=>({}))).error || 'HTTP '+r.status),{status:r.status});
     try{ localStorage.setItem(PASS_KEY,pass); }catch{}
+    cfgRev = config.fx.rev; saveFxSet();
     alert('ذخیره شد. ربات از اجرای بعدی (حداکثر ۱۵ دقیقه) با همین تنظیمات پیام می‌فرستد.');
   }catch(e){
     if(e.status===401){ try{ localStorage.removeItem(PASS_KEY); }catch{} }
@@ -824,6 +837,80 @@ const fxOn = it => {
   return src.length ? [{...it, ...aggregate(src, 0.02, it.unit?2:0)}] : [];
 };
 
+/*FXCALC آینه‌ی fx_rate.py؛ test_fx_parity.mjs برابری آن‌ها را بررسی می‌کند */
+const FX_DEF = {usd:true,usdt:true,aed:true,btc:true,aed_in_usd:true,aed_in_usdt:true,btc_in_usd:true,btc_in_usdt:true,show_site:true,show_bot:true,use_final:true,aed_factor:3.6725};
+const METHODS = {aed:'دلار تقریبی از درهم', btc:'دلار تقریبی از بیت‌کوین'};
+function fxSettings(raw){
+  const s = {...FX_DEF};
+  Object.keys(FX_DEF).forEach(k=>{ if(k!=='aed_factor' && typeof raw?.[k]==='boolean') s[k]=raw[k]; });
+  const f = raw?.aed_factor;
+  if(typeof f==='number' && f>=3 && f<=4.5) s.aed_factor = f;
+  return s;
+}
+function computeRate(fx, offSet, s){
+  const mean = v => v.length ? v.reduce((a,b)=>a+b,0)/v.length : null;
+  const live = (group, rows) => {
+    const seen = new Map();
+    (rows||[]).forEach(x=>{ if(!offSet.has(`fx|${group}|${x.s}`) && x.v>0 && !seen.has(x.s)) seen.set(x.s,x.v); });
+    return [...seen.values()];
+  };
+  const items = Object.fromEntries((fx?.items||[]).map(i=>[i.id,i.sources]));
+  const aed = s.aed ? live('aed',items.aed) : [], aa = mean(aed);
+  const out = {aed:{avg:aa, n:aed.length, factor:s.aed_factor, value:aa ? aa*s.aed_factor : null}};
+  const irt = s.btc ? live('btc_irt',fx?.btc?.toman) : [];
+  let usd = s.btc ? live('btc_usd',fx?.btc?.usd) : [];
+  if(usd.length){
+    const q = [...usd].sort((a,b)=>a-b), med = (q[(q.length-1)>>1]+q[q.length>>1])/2;
+    usd = usd.filter(p=>Math.abs(p/med-1)<=0.02);
+  }
+  const ia = mean(irt), ua = mean(usd);
+  out.btc = {irt_avg:ia, usd_avg:ua, n_irt:irt.length, n_usd:usd.length, value:ia&&ua ? ia/ua : null};
+  ['usd','usdt'].forEach(c=>{
+    const direct = s[c] ? live(c,items[c]) : [];
+    const extra = Object.fromEntries(Object.keys(METHODS).filter(m=>s[c] && s[`${m}_in_${c}`] && out[m].value).map(m=>[m,out[m].value]));
+    const vals = [...direct, ...Object.values(extra)];
+    out[c] = {on:s[c], direct_avg:mean(direct), direct_n:direct.length, extra, avg:mean(vals), n:vals.length};
+  });
+  out.rate = mean(['usd','usdt'].map(c=>out[c].avg).filter(Boolean));
+  return out;
+}
+/*/FXCALC*/
+
+/* تنظیمات ارز: مشترک با ربات از طریق config.json؛ rev زمان آخرین ذخیره است و نسخه‌ی تازه‌تر برنده است */
+const FX_KEY = 'bazarban_fx_v1';
+let fxSet = {...FX_DEF}, cfgRev = '', fxDirty = false;
+try{ const s = JSON.parse(localStorage.getItem(FX_KEY)); if(s){ fxSet = fxSettings(s.set); cfgRev = s.rev||''; fxDirty = !!s.dirty; } }catch{}
+function saveFxSet(dirty=false){
+  fxDirty = dirty;
+  try{ localStorage.setItem(FX_KEY, JSON.stringify({set:fxSet, rev:cfgRev, dirty})); localStorage.setItem(OFF_KEY, JSON.stringify([...off])); }catch{}
+}
+async function loadRemoteCfg(){
+  try{
+    const r = await fetch('https://raw.githubusercontent.com/alirezahasheminezhad/Bazarban/main/config.json?_='+Date.now(),{cache:'no-store'});
+    if(!r.ok) return false;
+    const c = await r.json(), rev = c.fx?.rev || '';
+    if(!Array.isArray(c.off) || !(rev>cfgRev || (!cfgRev && !fxDirty))) return false;
+    const changed = rev>cfgRev;
+    off = new Set(c.off); fxSet = fxSettings(c.fx); cfgRev = rev; saveFxSet();
+    refreshFx();
+    return changed;
+  }catch{ return false; }
+}
+
+/* نرخ واحد محاسبات: نرخ نهایی بازاربان، وگرنه دلار ارزدیجیتال */
+let baseRate = null;
+function syncRate(){
+  const res = computeRate(lastFx, off, fxSet);
+  const final = fxSet.use_final && res.rate>0;
+  const rate = final ? res.rate : baseRate;
+  if(!(rate>0)) return;
+  if(lastMarket) lastMarket.rate = rate;
+  if(autoRate){ $('rate').value = group(rate.toFixed(2)); setRateTag('خودکار'); }
+  $('rateSrc').textContent = !autoRate ? 'نرخ دستی همین مرورگر' : final ? 'نرخ نهایی بازاربان (میانگین دلار و تتر)' : 'دلار ارزدیجیتال (نرخ نهایی خاموش یا در دسترس نیست)';
+  calcAll();
+}
+const refreshFx = () => { renderFx(lastFx); renderWorld(lastWorld); syncRate(); loadLiveUsdt(); };
+
 const worldOn = w => w && {...w, ...Object.fromEntries(Object.keys(WORLD).filter(k=>w[k] && Array.isArray(w[k].items)).map(k=>[k,
   {...w[k], items: off.has('w|'+k) ? [] : w[k].items.filter(i=>!off.has(`w|${k}|${itemId(i)}`))}]))};
 
@@ -833,17 +920,27 @@ function renderSettings(){
     `<fieldset class="${off.has('w|'+k)?'off':''}"><legend>${box('w|'+k,title)}</legend>${(lastWorld?.[k]?.items||[]).map(i=>box(`w|${k}|${itemId(i)}`,itemLabel(i))).join('') || '<div class="sub">فعلاً قیمتی از این منبع نرسیده است.</div>'}</fieldset>`);
   const fx = (lastFx?.items||[]).map(it=>
     `<fieldset><legend><b style="font-size:13px">${esc(it.name)}</b></legend>${[...new Set(it.sources.map(x=>x.s))].map(s=>box(`fx|${it.id}|${s}`,s)).join('')}</fieldset>`);
-  $('setList').innerHTML = [...world,...fx].join('');
+  const rate = `<fieldset><legend><b style="font-size:13px">نرخ ارز نهایی</b></legend>${Object.entries(FX_LABELS).map(([k,l])=>`<label><input type="checkbox" data-fx="${k}"${fxSet[k]?' checked':''}><span>${l}</span></label>`).join('')}<label><span>ضریب درهم به دلار</span><input data-fx="aed_factor" inputmode="decimal" value="${fxSet.aed_factor}" style="max-width:110px"></label></fieldset>`;
+  const btc = [['btc_irt','toman','بیت‌کوین به تومان (داخلی)'],['btc_usd','usd','بیت‌کوین به دلار (جهانی)']].map(([g,f,t])=>
+    `<fieldset><legend><b style="font-size:13px">${t}</b></legend>${(lastFx?.btc?.[f]||[]).map(x=>box(`fx|${g}|${x.s}`,x.s)).join('') || '<div class="sub">فعلاً داده‌ای نرسیده است.</div>'}</fieldset>`);
+  $('setList').innerHTML = [rate,...fx,...btc,...world].join('');
 }
 
+const FX_LABELS = {usd:'محاسبه و انتشار نرخ دلار',usdt:'محاسبه و انتشار نرخ تتر',aed:'روش دلار از درهم',btc:'روش دلار از بیت‌کوین',aed_in_usd:'درهم در میانگین دلار',aed_in_usdt:'درهم در میانگین تتر',btc_in_usd:'بیت‌کوین در میانگین دلار',btc_in_usdt:'بیت‌کوین در میانگین تتر',show_site:'جزئیات محاسبات در سایت',show_bot:'جزئیات محاسبات در گزارش ربات',use_final:'نرخ نهایی در قیمت تمام‌شده'};
+
 function applyOff(){
-  try{ localStorage.setItem(OFF_KEY, JSON.stringify([...off])); }catch{}
-  renderFx(lastFx);
-  renderWorld(lastWorld);
-  loadLiveUsdt();
+  saveFxSet(true);
+  refreshFx();
 }
 
 $('setList').addEventListener('change',e=>{
+  const f = e.target.dataset.fx;
+  if(f){
+    e.stopPropagation();
+    fxSet = fxSettings({...fxSet, [f]: f==='aed_factor' ? num(e.target.value) : e.target.checked});
+    if(f==='aed_factor') e.target.value = fxSet.aed_factor;
+    return applyOff();
+  }
   const key = e.target.dataset.off;
   if(!key) return;
   off[e.target.checked?'delete':'add'](key);
@@ -856,14 +953,43 @@ $('setClose').addEventListener('click',()=>$('setDlg').close());
 /* نرخ ارز و طلا: data.fx از فایل خودکار */
 function renderFx(fx){
   const box = $('fx');
-  if(!fx || !Array.isArray(fx.items) || !fx.items.length){ box.hidden = true; return; }
-  $('fxList').innerHTML = fx.items.flatMap(fxOn).map(it=>`
-    <div class="fxi">
-      <h4><span>${esc(it.name)}</span><span class="tag">${it.conf==null ? 'تک‌منبع' : 'اطمینان '+fa(it.conf)+'٪ · '+fa(it.k)+' از '+fa(it.n)}</span></h4>
-      <div class="big">${fa(it.avg, it.unit?2:0)}<small>${esc(it.unit||'تومان')}</small></div>
-      ${it.sources.map(x=>`<div class="fxs${x.ok?'':' bad'}"><span>${fa(x.v, it.unit?2:0)}</span><span dir="ltr">${esc(x.s)}</span></div>`).join('')}
-    </div>`).join('');
-  $('fxTag').textContent = fx.updated ? new Date(fx.updated).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'}) : '';
+  if(!fx || !Array.isArray(fx.items) || !fx.items.length){ box.hidden = true; $('est').hidden = true; return; }
+  const res = computeRate(fx, off, fxSet);
+  const time = fx.updated ? new Date(fx.updated).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'}) : '';
+  const row = (v,label,cls='') => `<div class="fxs${cls}"><span>${v}</span><span>${label}</span></div>`;
+  const srcRow = (group,x,d=0) => { const isOff = off.has(`fx|${group}|${x.s}`);
+    return row(fa(x.v,d)+(isOff?' · خاموش':''), `<span dir="ltr">${esc(x.s)}</span>`, isOff||x.ok===false?' bad':''); };
+  const card = (title,tag,value,unit,rows) => `<div class="fxi"><h4><span>${title}</span><span class="tag">${tag}</span></h4><div class="big">${value}<small>${unit}</small></div>${rows}</div>`;
+  const sum = [['میانگین نهایی دلار',res.usd.on,res.usd.avg,fa(res.usd.n)+' مقدار'],['میانگین نهایی تتر',res.usdt.on,res.usdt.avg,fa(res.usdt.n)+' مقدار'],
+    ['نرخ نهایی بازاربان',true,res.rate,fa(res.usd.n+res.usdt.n)+' مقدار در دو میانگین']];
+  $('fxSum').innerHTML = sum.filter(x=>x[1]).map(([t,,v,tag])=>card(t,tag,v?fa(v):'—','تومان','')).join('');
+  $('fxList').innerHTML = fx.items.flatMap(it=>{
+    const d = it.unit?2:0, cur = it.id;
+    if(cur==='usd' || cur==='usdt'){
+      const r = res[cur];
+      if(!r.on) return [];
+      const ok = new Map((fxOn(it)[0]?.sources||[]).map(x=>[x.s,x.ok]));
+      return card(esc(it.name), fa(r.direct_n)+' منبع مستقیم', r.avg?fa(r.avg):'—', 'تومان',
+        it.sources.map(x=>srcRow(cur,{...x,ok:ok.get(x.s)},d)).join('') + row(r.direct_avg?fa(r.direct_avg):'—','<b>میانگین منابع مستقیم</b>')
+        + Object.entries(r.extra).map(([m,v])=>row(fa(v), '🧮 '+METHODS[m]+' (محاسباتی)')).join('')
+        + row(r.avg?fa(r.avg):'—', `<b>میانگین نهایی (${fa(r.n)} مقدار)</b>`));
+    }
+    return fxOn(it).map(i=>card(esc(i.name), i.conf==null ? 'تک‌منبع' : 'اطمینان '+fa(i.conf)+'٪ · '+fa(i.k)+' از '+fa(i.n), fa(i.avg,d), esc(i.unit||'تومان'),
+      i.sources.map(x=>row(fa(x.v,d), `<span dir="ltr">${esc(x.s)}</span>`, x.ok?'':' bad')).join('')));
+  }).join('');
+  const a = res.aed, b = res.btc, est = [];
+  if(fxSet.aed) est.push(card(METHODS.aed, fa(a.n)+' منبع', a.value?fa(a.value):'—', 'تومان',
+    (fx.items.find(i=>i.id==='aed')?.sources||[]).map(x=>srcRow('aed',x)).join('')
+    + row(a.avg?fa(a.avg):'—','<b>میانگین درهم</b>')
+    + row(a.value?`${fa(a.avg)} × ${fa(a.factor,4)} = ${fa(a.value)}`:'—','فرمول')));
+  if(fxSet.btc) est.push(card(METHODS.btc, fa(b.n_irt)+' داخلی · '+fa(b.n_usd)+' جهانی', b.value?fa(b.value):'—', 'تومان',
+    row('','<b>قیمت تومانی بیت‌کوین</b>') + (fx.btc?.toman||[]).map(x=>srcRow('btc_irt',x)).join('') + row(b.irt_avg?fa(b.irt_avg):'—','<b>میانگین تومانی</b>')
+    + row('','<b>قیمت دلاری بیت‌کوین</b>') + (fx.btc?.usd||[]).map(x=>srcRow('btc_usd',x)).join('') + row(b.usd_avg?fa(b.usd_avg):'—','<b>میانگین دلاری</b>')
+    + row(b.value?`${fa(b.irt_avg)} ÷ ${fa(b.usd_avg)} = ${fa(b.value)}`:'—','فرمول')));
+  $('estList').innerHTML = est.join('');
+  $('est').hidden = !(fxSet.show_site && est.length);
+  if(time) $('estList').insertAdjacentHTML('beforeend', `<div class="sub">زمان آخرین دریافت: ${time}</div>`);
+  $('fxTag').textContent = time;
   box.hidden = false;
 }
 
@@ -978,6 +1104,7 @@ async function loadMarketData(){
     lastWorld = data.world;
     renderFx(lastFx);
     renderWorld(lastWorld);
+    baseRate = rate;
     lastMarket = {price, pepper: hasB ? pepper : null, rate};
 
     // تاریخچه هم در تشخیص تغییرات لحاظ می‌شود
@@ -1009,10 +1136,6 @@ async function loadMarketData(){
         setTag('b','خودکار');
       }
 
-      if(autoRate){
-        $('rate').value = group(String(rate));
-        setRateTag('خودکار');
-      }
 
       if(Array.isArray(data.history)){
         fileHist = data.history.filter(h=>
@@ -1042,6 +1165,9 @@ async function loadMarketData(){
 
       calcAll();
     }
+
+    syncRate();
+    await loadRemoteCfg();
 
     lastGoodDataTime = new Date();
 
