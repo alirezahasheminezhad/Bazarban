@@ -107,3 +107,24 @@ with mock.patch.dict(os.environ, env), mock.patch.object(notify.requests, "post"
     tg, rb = (c.kwargs["json"] for c in post.call_args_list)
     assert tg["parse_mode"] == "HTML" and "<b>x</b>" in tg["text"] and rb["text"] == "\u200fx" and "parse_mode" not in rb
 print("html ok")
+
+# Dirham channels (post formats as published on 2026-11-29) and Nobitex
+from datetime import datetime, timezone
+now = datetime(2026, 11, 29, 11, 50, tzinfo=timezone.utc)
+page = lambda *posts: "".join(f'<div class="tgme_widget_message"><div class="tgme_widget_message_text">{t}</div><time datetime="2026-11-29T{h}:00+00:00"></time></div>' for h, t in posts)
+aed = {e[2]: e for e in fx_prices.TG if e[0] == "aed"}
+read = lambda ch, *posts: fx_prices.parse_tg(page(*posts), now, aed[ch][3], aed[ch][4])
+flag = '<i class="emoji"><b>🇦🇪</b></i>'
+usdt_post = ("11:45", "🔘USDT*🇮🇷<br>نرخ تتر :299000<br>@DHSGROUPDUBAI1")
+assert read("DHSGROUPDUBAI", ("11:35", f"🔘𝐃𝐇𝐒*{flag}83100"), usdt_post) == 83100
+assert read("das_cash", ("11:25", "🇦🇪 .نرخ فروش درهم دبی83.300 منبع کانال- تومن-ریت 🇦🇪"), ("11:40", "نرخ دلار استانبول303.500")) == 83300
+assert read("DHS_Dirham", ("11:30", f"🔵 #𝐃𝐢𝐫𝐡𝐚𝐦_𝐃𝐇𝐒 {flag} 72,380 {flag}")) == 72380
+assert read("DHSGROUPDUBAI", ("11:19", "🔘𝐃𝐇𝐒*🇦🇪83100")) is None  # 31 minutes old
+js = {"stats": {"usdt-rls": {"latest": "2999500"}, "btc-rls": {"latest": "180226501000"}, "btc-usdt": {"latest": "58979.65"}}}
+with mock.patch.object(fx_prices, "jget", return_value=js):
+    assert fx_prices.fetch_api(next(e for e in fx_prices.API if e[1] == "nobitex.ir"), 302000) == 299950
+with mock.patch.object(fx_prices, "jget", return_value={"data": {"amount": "0.999"}}):
+    assert fx_prices._btc_nobitex_usd(js) == 58979.65 * 0.999
+with mock.patch.object(fx_prices, "jget", side_effect=OSError):
+    assert fx_prices.fetch_btc(fx_prices.BTC_USD[-1]) is None
+print("nobitex + dirham ok")
