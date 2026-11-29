@@ -12,6 +12,7 @@ import re
 import statistics
 import sys
 import time
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -259,6 +260,14 @@ def _hamed(key, div):  # rial quotes need div=10
     return parse
 
 
+NOBITEX = "https://apiv2.nobitex.ir/market/stats"  # prices in rial (usdt pairs in USDT)
+NOBITEX_Q = {"srcCurrency": "btc,usdt", "dstCurrency": "rls,usdt"}
+
+
+def _nobitex_usdt(js):  # Rial
+    return _num(js["stats"]["usdt-rls"]["latest"])
+
+
 GUARD = "https://app.guardnet.qzz.io/api/prices"  # the JSON behind app.guardnet.qzz.io (toman)
 # (currency, label, url, site, params, parser): public endpoints taken from the iran-crypto-mcp / iran-gold-mcp sources
 API = [
@@ -268,6 +277,7 @@ API = [
     ("usdt", "ompfinex.com", "https://api.ompfinex.com/v2/market", None, None, _omp),
     ("usdt", "ramzinex.com", "https://api.ramzinex.ir/exchange/api/v1.0/exchange/pairs", None, None, _ramz),
     ("usdt", "bitpin.ir", "https://api.bitpin.ir/api/v1/mkt/tickers/", None, None, _bitpin),
+    ("usdt", "nobitex.ir", NOBITEX, None, NOBITEX_Q, _nobitex_usdt),
     ("usdt", "ok-ex.io", "https://azapi.ok-ex.io/api/v1/asset/otc/tickers", None, None, _okex),
     *[(c, "guardnet.qzz.io", GUARD, None, None, _guard_cur(c)) for c in ("usd", "aed", "afn", "pkr")],
     ("usdt", "guardnet.qzz.io", GUARD, None, None, _guard_usdt),
@@ -286,33 +296,39 @@ API = [
 
 # Public Telegram channels that post a rate every minute (read through the t.me/s/<channel> web preview).
 # (currency, source label, channel). The price is the newest "<number> IRT" post (IRT = toman).
-TG = [("usdt", "t.me/tetherpriceFa", "tetherpriceFa")]
 TG_MAX_AGE_S = 15 * 60  # the channel posts every minute: an older last post means it stopped, so don't trust it
 TG_PRICE = re.compile(r"(\d[\d,٬]*(?:\.\d+)?)\s*IRT\b")
+AED_MAX_AGE_S = 30 * 60  # dirham channels post only when the price moves; older than this is left out
+# (currency, source label, channel, price pattern, max age); the pattern's groups joined are the number
+TG = [("usdt", "t.me/tetherpriceFa", "tetherpriceFa", TG_PRICE, TG_MAX_AGE_S),
+      *[("aed", f"t.me/{c}", c, re.compile(rx), AED_MAX_AGE_S) for c, rx in (
+          ("DHSGROUPDUBAI", r"DHS\W{0,12}(\d{2,3})[,٬]?(\d{3})(?!\d)"),  # 🔘DHS*🇦🇪83100
+          ("das_cash", r"درهم\s*دبی\D{0,10}(\d{2,3})[.,٬]?(\d{3})(?!\d)"),  # نرخ فروش درهم دبی83.500
+          ("DHS_Dirham", r"Dirham_DHS\D{0,12}(\d{2,3})[,٬]?(\d{3})(?!\d)"))]]  # #Dirham_DHS 🇦🇪 72,380
 
 
-def parse_tg(html: str, now: datetime | None = None) -> float | None:
-    """Newest post of a t.me/s page that holds '<number> IRT' and is fresh enough -> toman."""
+def parse_tg(html: str, now: datetime | None = None, pattern: re.Pattern = TG_PRICE, max_age: int = TG_MAX_AGE_S) -> float | None:
+    """Newest post of a t.me/s page that matches the price pattern and is fresh enough -> toman."""
     now = now or datetime.now(timezone.utc)
     for msg in reversed(BeautifulSoup(html, "html.parser").select(".tgme_widget_message")):
         box, stamp = msg.select_one(".tgme_widget_message_text"), msg.select_one("time[datetime]")
-        m = TG_PRICE.search(digits_to_ascii(box.get_text(" ", strip=True))) if box else None
+        m = pattern.search(digits_to_ascii(unicodedata.normalize("NFKC", box.get_text(" ", strip=True)))) if box else None  # NFKC: 𝐃𝐇𝐒 -> DHS
         if not m:
             continue  # an ad or announcement: look at the post before it
         try:
             age = (now - datetime.fromisoformat(stamp["datetime"])).total_seconds()
         except (TypeError, ValueError, KeyError):
             return None  # no readable time: can't tell if it is fresh
-        return float(m.group(1).replace(",", "").replace("٬", "")) if age <= TG_MAX_AGE_S else None
+        return float("".join(m.groups()).replace(",", "").replace("٬", "")) if age <= max_age else None
     return None
 
 
 def fetch_tg(entry, usd: float) -> float | None:
-    cur, label, channel = entry
+    cur, label, channel, pattern, max_age = entry
     try:
         r = requests.get(f"https://t.me/s/{channel}", headers=HEADERS, timeout=20)
         r.raise_for_status()
-        v = parse_tg(r.text)
+        v = parse_tg(r.text, pattern=pattern, max_age=max_age)
     except Exception as e:
         print(f"fx tg {cur} {label}: {type(e).__name__} {getattr(getattr(e, 'response', None), 'status_code', '')}", file=sys.stderr)
         return None
@@ -367,6 +383,18 @@ def _btc_nobitex(js):  # Rial
     return _num(js["stats"]["btc-rls"]["latest"])
 
 
+def _usdt_usd() -> float:
+    """USDT in real dollars from an independent global exchange; a USDT price is never assumed to be USD."""
+    v = _num(jget("https://api.coinbase.com/v2/prices/USDT-USD/spot")["data"]["amount"])
+    if not v or not 0.97 <= v <= 1.03:
+        raise ValueError("USDT/USD unavailable or implausible")
+    return v
+
+
+def _btc_nobitex_usd(js):
+    return _num(js["stats"]["btc-usdt"]["latest"]) * _usdt_usd()
+
+
 # (label, url, params, parser): BTC priced in toman on Iranian exchanges (rial feeds are fixed by the sanity check below)
 BTC_TOMAN = [
     ("wallex.ir", "https://api.wallex.ir/v1/markets", None, _btc_wallex),
@@ -375,7 +403,7 @@ BTC_TOMAN = [
     ("ompfinex.com", "https://api.ompfinex.com/v2/market", None, _btc_omp),
     ("ramzinex.com", "https://api.ramzinex.ir/exchange/api/v1.0/exchange/pairs", None, _btc_ramz),
     ("bitpin.ir", "https://api.bitpin.ir/api/v1/mkt/tickers/", None, _btc_bitpin),
-    ("nobitex.ir", "https://api.nobitex.ir/market/stats", {"srcCurrency": "btc", "dstCurrency": "rls"}, _btc_nobitex),
+    ("nobitex.ir", NOBITEX, NOBITEX_Q, _btc_nobitex),
 ]
 # BTC priced in dollars on global exchanges (US-friendly: GitHub runners are in the US, so no Binance.com)
 BTC_USD = [
@@ -384,6 +412,7 @@ BTC_USD = [
      lambda js: _num(next(iter(js["result"].values()))["c"][0])),
     ("bitstamp.net", "https://www.bitstamp.net/api/v2/ticker/btcusd/", None, lambda js: _num(js["last"])),
     ("gemini.com", "https://api.gemini.com/v1/pubticker/btcusd", None, lambda js: _num(js["last"])),
+    ("nobitex.ir (تتری)", NOBITEX, NOBITEX_Q, _btc_nobitex_usd),  # BTC/USDT x USDT/USD
 ]
 
 
@@ -526,7 +555,7 @@ def run(data: dict, health: dict) -> list[str]:
         vals += [(lbl, v) for (c, lbl), v in api_found.items() if c == cur]
         if nab:
             vals.append(("nabzesh.ir", nab))
-        for e in API + TG:
+        for e in API + [x for x in TG if x[0] != "aed"]:  # dirham channels are silent for hours: no outage alerts
             if e[0] == cur:
                 alerts += update_health(health, f"{cur}|{e[1]}", f"{e[1]} برای {name}", (e[0], e[1]) in api_found)
         if cur in NABZESH:
