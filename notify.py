@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 import sys
 
 import requests
 from datetime import date, datetime
+from html import escape, unescape
 from zoneinfo import ZoneInfo
 
 import fx_rate
@@ -100,18 +102,35 @@ def build_message(data: dict, cfg: dict) -> str:
 FX_EMOJI = {"usd": "💵", "usdt": "🪙", "gold": "🥇", "coin": "🏅", "afn": "🇦🇫", "pkr": "🇵🇰", "aed": "🇦🇪", "brent": "🛢️"}
 
 
+def code(text: str) -> str:
+    return f"<code>{text}</code>"
+
+
+def bold(text: str) -> str:
+    return f"<b>{text}</b>"
+
+
+def source_line(name: str, value: str, ok: bool = True) -> str:
+    return f"{'•' if ok else '⚠️'} {escape(name)}: {code(value)}"
+
+
+def plain(text: str) -> str:
+    """The HTML report without markup, for Rubika (it would show the tags as text)."""
+    text = re.sub(r'<a href="([^"]*)">([^<]*)</a>', r"\2: \1", text)
+    return unescape(re.sub(r"</?(?:b|code|blockquote)>", "", text))
+
+
 def conf_text(it: dict) -> str:
     return f"{fa(it['conf'])}٪ ({fa(it['k'])} از {fa(it['n'])} منبع)" if it["conf"] is not None else "فقط یک منبع"
 
 
 def rate_summary(data: dict, cfg: dict, res: dict) -> list[str]:
-    out = [f"{name}: {fa(res[c]['avg'])} تومان ({fa(res[c]['n'])} مقدار)" if res[c]["avg"] else f"{name}: منبع معتبر ندارد"
-           for c, name in (("usd", "💵 میانگین نهایی دلار"), ("usdt", "🪙 میانگین نهایی تتر")) if res[c]["on"]]
-    if res["rate"]:
-        out.append(f"⭐ نرخ نهایی بازاربان: {fa(res['rate'])} تومان")
+    out = [f"⭐ نرخ نهایی بازاربان: {bold(fa(res['rate']) + ' تومان')}"] if res["rate"] else []
+    out += [f"{name}: {bold(fa(res[c]['avg']) + ' تومان')} ({fa(res[c]['n'])} مقدار)" if res[c]["avg"] else f"{name}: منبع معتبر ندارد"
+            for c, name in (("usd", "💵 میانگین نهایی دلار"), ("usdt", "🪙 میانگین نهایی تتر")) if res[c]["on"]]
     rate, final = fx_rate.effective(data, cfg)
     if not final and rate:
-        out.append(f"⚠️ قیمت تمام‌شده با دلار ارزدیجیتال حساب شده: {fa(rate)} تومان")
+        out.append(f"⚠️ قیمت تمام‌شده با دلار ارزدیجیتال حساب شده: {code(fa(rate))} تومان")
     return out
 
 
@@ -123,21 +142,22 @@ def calc_details(res: dict, s: dict) -> list[str]:
         if not s[m]:
             continue
         r = res[m]
-        out.append(f"🧮 {title}")
+        out.append(f"🧮 {bold(title)}")
         if m == "aed":
-            out += [f"📌 {x['s']}: {fa(x['v'])} تومان" for x in items.get("aed", [])]
+            out += [source_line(x["s"], fa(x["v"])) for x in items.get("aed", [])]
             if r["value"]:
-                out += [f"📊 میانگین درهم ({fa(r['n'])} منبع): {fa(r['avg'])} تومان",
-                        f"➗ {fa(r['avg'])} × {num(r['factor'], 4)}",
-                        f"💵 دلار تقریبی از درهم: {fa(r['value'])} تومان"]
+                out += [f"📊 میانگین درهم ({fa(r['n'])} منبع): {code(fa(r['avg']))} تومان",
+                        f"➗ {code(fa(r['avg']) + ' × ' + num(r['factor'], 4))}",
+                        f"💵 دلار تقریبی از درهم: {bold(fa(r['value']) + ' تومان')}"]
         else:
             for group, head, unit, key, n in (("btc_irt", "قیمت تومانی بیت‌کوین", "تومان", "irt_avg", "n_irt"),
                                               ("btc_usd", "قیمت دلاری بیت‌کوین", "دلار", "usd_avg", "n_usd")):
-                out += [f"▫️ {head}:", *[f"📌 {x['s']}: {fa(x['v'])} {unit}" for x in items.get(group, [])]]
+                out += [f"▫️ {head} ({unit}):", *[source_line(x["s"], fa(x["v"])) for x in items.get(group, [])]]
                 if r[key]:
-                    out.append(f"📊 میانگین ({fa(r[n])} منبع): {fa(r[key])} {unit}")
+                    out.append(f"📊 میانگین ({fa(r[n])} منبع): {code(fa(r[key]))} {unit}")
             if r["value"]:
-                out += [f"➗ {fa(r['irt_avg'])} ÷ {fa(r['usd_avg'])}", f"💵 دلار تقریبی از بیت‌کوین: {fa(r['value'])} تومان"]
+                out += [f"➗ {code(fa(r['irt_avg']) + ' ÷ ' + fa(r['usd_avg']))}",
+                        f"💵 دلار تقریبی از بیت‌کوین: {bold(fa(r['value']) + ' تومان')}"]
         if not r["value"]:
             out.append("⚠️ داده‌ی معتبر کافی نیست؛ در میانگین‌ها نیامده")
         out.append(LINE)
@@ -145,7 +165,7 @@ def calc_details(res: dict, s: dict) -> list[str]:
 
 
 def build_fx_message(data: dict, cfg: dict | None = None) -> str | None:
-    """Second message: final rates, then currency/gold prices with their sources. data is already filtered by apply_off."""
+    """Second message (Telegram HTML): final rates, then currency/gold prices with their sources. data is already filtered by apply_off."""
     cfg = cfg or {}
     fx = data.get("fx", {})
     items = fx.get("items")
@@ -158,7 +178,7 @@ def build_fx_message(data: dict, cfg: dict | None = None) -> str | None:
                        **{g: [x for x in btc.get(k, []) if f"fx|{g}|{x['s']}" not in off] for g, k in (("btc_irt", "toman"), ("btc_usd", "usd"))}}
     out = ["💱 گزارش نرخ ارز و طلا", LINE]
     if summary := rate_summary(data, cfg, res):
-        out += [*summary, LINE]
+        out += ["<blockquote>" + "\n".join(summary) + "</blockquote>", LINE]
     details = calc_details(res, s) if s["show_bot"] else []
     for it in sorted(items, key=lambda i: {"usd": 0, "usdt": 1}.get(i["id"], 2)):
         cur = it["id"]
@@ -169,20 +189,19 @@ def build_fx_message(data: dict, cfg: dict | None = None) -> str | None:
         if cur == "aed" and s["show_bot"] and s["aed"]:
             continue  # its sources are already listed in the dirham calculation
         unit, d = it.get("unit", "تومان"), 2 if "unit" in it else 0
-        rows = [f"{'📌' if x['ok'] else '⚠️'} {x['s']}: {fa(x['v'], d)}" for x in it["sources"]]
-        out.append(f"{FX_EMOJI.get(cur, '•')} {it['name']}")
+        rows = [source_line(x["s"], fa(x["v"], d), x["ok"]) for x in it["sources"]]
+        out.append(f"{FX_EMOJI.get(cur, '•')} {bold(escape(it['name']))}")
         if cur in ("usd", "usdt"):
             r = res[cur]
             out += [*rows,
-                    f"📊 میانگین منابع مستقیم ({fa(r['direct_n'])} منبع): {fa(r['direct_avg'])} تومان" if r["direct_avg"] else "📊 منبع مستقیم روشنی نیست",
+                    f"📊 میانگین منابع مستقیم ({fa(r['direct_n'])} منبع): {code(fa(r['direct_avg']))} تومان" if r["direct_avg"] else "📊 منبع مستقیم روشنی نیست",
                     f"🎯 اطمینان منابع مستقیم: {conf_text(it)}",
-                    *[f"🧮 {fx_rate.METHODS[m]}: {fa(v)} تومان" for m, v in r["extra"].items()],
-                    f"💰 میانگین نهایی ({fa(r['n'])} مقدار): {fa(r['avg'])} تومان" if r["avg"] else "💰 منبع معتبر ندارد"]
+                    *[f"🧮 {fx_rate.METHODS[m]}: {code(fa(v))} تومان" for m, v in r["extra"].items()],
+                    f"💰 میانگین نهایی ({fa(r['n'])} مقدار): {bold(fa(r['avg']) + ' تومان')}" if r["avg"] else "💰 منبع معتبر ندارد"]
         else:
-            out += [f"💰 میانگین: {fa(it['avg'], d)} {unit}", f"🎯 اطمینان: {conf_text(it)}", *rows]
+            out += [f"💰 میانگین: {bold(fa(it['avg'], d) + ' ' + escape(unit))}", f"🎯 اطمینان: {conf_text(it)}", *rows]
         if cur == "brent":
-            out += ["🔗 مرجع نمودار زنده TradingView (دیداری؛ خارج از میانگین منابع):",
-                    "https://www.tradingview.com/symbols/UKOIL/"]
+            out += ['🔗 <a href="https://www.tradingview.com/symbols/UKOIL/">نمودار زنده TradingView</a> (دیداری؛ خارج از میانگین)']
         out.append(LINE)
     return "\n".join(out + details)
 
@@ -368,16 +387,16 @@ def chunks(text: str) -> list[str]:
     return parts
 
 
-def send(text: str) -> None:
+def send(text: str, html: bool = False) -> None:
     jobs = []
     for part in chunks(text):
         part = "\n".join("\u200f" + l if l.strip() else l for l in part.split("\n"))
         if os.environ.get("TELEGRAM_BOT_TOKEN"):
             jobs.append((f"https://api.telegram.org/bot{os.environ['TELEGRAM_BOT_TOKEN']}/sendMessage",
-                         {"chat_id": os.environ["TELEGRAM_CHAT_ID"], "text": part}))
+                         {"chat_id": os.environ["TELEGRAM_CHAT_ID"], "text": part, **({"parse_mode": "HTML"} if html else {})}))
         if os.environ.get("RUBIKA_BOT_TOKEN"):
             jobs.append((f"https://botapi.rubika.ir/v3/{os.environ['RUBIKA_BOT_TOKEN']}/sendMessage",
-                         {"chat_id": os.environ["RUBIKA_CHAT_ID"], "text": part}))
+                         {"chat_id": os.environ["RUBIKA_CHAT_ID"], "text": plain(part) if html else part}))
     if not jobs:
         raise SystemExit("No bot token set (TELEGRAM_BOT_TOKEN / RUBIKA_BOT_TOKEN)")
     failed = False
@@ -412,14 +431,15 @@ if __name__ == "__main__":
     if not cfg_ok:
         data["alerts"] = [*data.get("alerts", []), "⚠️ فایل تنظیمات (config.json) خراب است؛ تنظیمات پیش‌فرض ارز استفاده شد و گزارش قیمت تمام‌شده ارسال نشد."]
     data = apply_off(data, cfg.get("off", []))
-    texts = [t for t in (build_message(data, cfg), build_fx_message(data, cfg), *build_world_messages(data, cfg), build_alert_message(data)) if t]  # separate messages
+    fx_text = build_fx_message(data, cfg)
+    texts = [t for t in (build_message(data, cfg), fx_text, *build_world_messages(data, cfg), build_alert_message(data)) if t]  # separate messages
     if "--dry" in sys.argv:
         print("\n\n=====\n\n".join(texts))
         raise SystemExit
     failed = False
     for t in texts:  # a failing platform must not stop the other message
         try:
-            send(t)
+            send(t, html=t is fx_text)
         except SystemExit:
             failed = True
     raise SystemExit(1 if failed else 0)

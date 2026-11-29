@@ -60,7 +60,7 @@ assert data["history"][-1] == {"t": "2026-11-29T05:00:00Z", "r": r["rate"], "ra"
 assert len(rows) == 1 and rows[0]["rate"] == r["rate"] and rows[0]["settings"]["aed_factor"] == 3.6725
 
 # bot report: estimates appear in both lists, details only when switched on
-msg = notify.build_fx_message(data, cfg)
+msg = notify.plain(notify.build_fx_message(data, cfg))
 assert msg.count("🧮 دلار تقریبی از درهم: ") == 2 and "نرخ نهایی بازاربان" in msg and "میانگین درهم" in msg
 assert "میانگین درهم" not in notify.build_fx_message(data, {**cfg, "fx": {"show_bot": False}})
 assert "میانگین نهایی تتر" not in notify.build_fx_message(data, {**cfg, "fx": {"usdt": False}})
@@ -82,8 +82,28 @@ assert fx_prices._btc_exir({"btc-irt": {"last": 2940000000}}) == 2940000000
 assert fx_prices._btc_bitpin([{"symbol": "BTC_IRT", "price": "2940000000"}]) == 2940000000
 print("ok")
 # owner's layout: dollar, tether, the two calculations, then the other currencies; each average after its sources
-m = notify.build_fx_message(data, cfg)
+m = notify.plain(notify.build_fx_message(data, cfg))
 order = [m.index(x) for x in ("💵 usd", "🪙 usdt", "🧮 دلار تقریبی از درهم\n", "🧮 دلار تقریبی از بیت‌کوین\n")]
-assert order == sorted(order) and "🇦🇪 aed" not in m and "🇦🇪 aed" in notify.build_fx_message(data, {**cfg, "fx": {"show_bot": False}})
-assert m.index("📌 a:") < m.index("میانگین منابع مستقیم") < m.index("میانگین نهایی (")
+assert order == sorted(order) and "🇦🇪 aed" not in m and "🇦🇪 aed" in notify.plain(notify.build_fx_message(data, {**cfg, "fx": {"show_bot": False}}))
+assert m.index("• a:") < m.index("میانگین منابع مستقیم") < m.index("میانگین نهایی (")
 print("layout ok")
+
+# Telegram HTML: quote block, final rate first, escaped names, balanced tags in every chunk, plain text for Rubika
+import re
+from unittest import mock
+many = {**data, "fx": {**FX, "items": FX["items"] + [{**item("gold", *[(f"s<{n}>&" + "x" * 40, 1000) for n in range(150)]), "name": "g"}]}}
+h = notify.build_fx_message(many, cfg)
+assert h.index("<blockquote>⭐") < h.index("میانگین نهایی دلار") and "s&lt;0&gt;&amp;" in h and "• a: <code>" in h
+parts = notify.chunks(h)
+assert len(parts) > 1
+for part in parts:
+    assert len(part) <= 4096
+    assert all(part.count(f"<{tag}>") == part.count(f"</{tag}>") for tag in ("b", "code", "blockquote")), part[:200]
+assert "<" not in re.sub(r"s<\d+>", "", notify.plain(h))
+env = {"TELEGRAM_BOT_TOKEN": "t", "TELEGRAM_CHAT_ID": "1", "RUBIKA_BOT_TOKEN": "r", "RUBIKA_CHAT_ID": "2"}
+with mock.patch.dict(os.environ, env), mock.patch.object(notify.requests, "post") as post:
+    post.return_value.json.return_value = {"status": "OK"}
+    notify.send("<b>x</b>", html=True)
+    tg, rb = (c.kwargs["json"] for c in post.call_args_list)
+    assert tg["parse_mode"] == "HTML" and "<b>x</b>" in tg["text"] and rb["text"] == "\u200fx" and "parse_mode" not in rb
+print("html ok")
