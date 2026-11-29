@@ -1,9 +1,8 @@
-"""Tests for the unified exchange rate (fx_rate), the bot report, history and admin commands."""
+"""Tests for the unified exchange rate (fx_rate), the bot report and history."""
 import json
 import os
 import tempfile
 
-import bot_admin
 import fx_prices
 import fx_rate
 import notify
@@ -66,13 +65,8 @@ assert msg.count("🧮 دلار تقریبی از درهم (محاسباتی)") 
 assert "میانگین درهم" not in notify.build_fx_message(data, {**cfg, "fx": {"show_bot": False}})
 assert "میانگین نهایی تتر" not in notify.build_fx_message(data, {**cfg, "fx": {"usdt": False}})
 
-# 7, 10: admin commands change the shared config.json, survive a reload, and strangers are ignored
-c = {"products": {}, "off": []}
-up = lambda uid, text: {"update_id": 1, "message": {"from": {"id": uid}, "chat": {"id": uid}, "text": text}}
-assert bot_admin.process([up(2, "/off aed")], {"1"}, c, data) == ([], False) and c == {"products": {}, "off": []}
-_, changed = bot_admin.process([up(1, "/off aed"), up(1, "/off usd a"), up(1, "/factor 3.7")], {"1"}, c, data)
-assert changed and c["off"] == ["fx|usd|a"] and c["fx"]["aed"] is False and c["fx"]["aed_factor"] == 3.7 and c["fx"]["rev"]
-assert bot_admin.apply_command("/off usd nope", c, data)[1] is False and bot_admin.apply_command("/factor x", c, data)[1] is False
+# 7, 10: settings saved by the site in config.json are what the bot reads after a restart
+c = {"products": {}, "off": ["fx|usd|a"], "fx": {"aed": False}}
 path = os.path.join(tempfile.mkdtemp(), "config.json")
 open(path, "w", encoding="utf-8").write(json.dumps(c))
 loaded, ok = fx_rate.load_config(path)

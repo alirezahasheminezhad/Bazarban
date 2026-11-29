@@ -14,14 +14,6 @@ DEFAULTS = {
     "aed_in_usd": True, "aed_in_usdt": True, "btc_in_usd": True, "btc_in_usdt": True,
     "show_site": True, "show_bot": True, "use_final": True, "aed_factor": 3.6725,
 }
-LABELS = {
-    "usd": "محاسبه و انتشار نرخ دلار", "usdt": "محاسبه و انتشار نرخ تتر",
-    "aed": "روش دلار از درهم", "btc": "روش دلار از بیت‌کوین",
-    "aed_in_usd": "درهم در میانگین دلار", "aed_in_usdt": "درهم در میانگین تتر",
-    "btc_in_usd": "بیت‌کوین در میانگین دلار", "btc_in_usdt": "بیت‌کوین در میانگین تتر",
-    "show_site": "جزئیات محاسبات در سایت", "show_bot": "جزئیات محاسبات در گزارش ربات",
-    "use_final": "نرخ نهایی در قیمت تمام‌شده",
-}
 METHODS = {"aed": "دلار تقریبی از درهم", "btc": "دلار تقریبی از بیت‌کوین"}
 BTC_USD_TOL = 0.02  # a global BTC quote further than this from the median is dropped
 

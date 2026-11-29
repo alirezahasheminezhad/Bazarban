@@ -35,12 +35,6 @@ jobs:
         run: |
           git fetch --depth=1 origin data 2>/dev/null && git show FETCH_HEAD:data.json > data.json || echo "no data branch yet; using data.json from main"
           git show FETCH_HEAD:fx_history.json > "$RUNNER_TEMP/fxh" 2>/dev/null && cp "$RUNNER_TEMP/fxh" fx_history.json || echo "no fx history yet"
-      - name: Apply admin commands sent to the Telegram bot (a failure here must not stop prices)
-        continue-on-error: true
-        run: python bot_admin.py
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_ADMIN_IDS: ${{ secrets.TELEGRAM_ADMIN_IDS }} # comma-separated numeric user ids
       - name: Fetch NCDEX prices and USD/Toman, then build data.json
         id: fetch
         run: python fetch_prices.py 2>&1 | tee fetch.log
