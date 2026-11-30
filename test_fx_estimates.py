@@ -49,6 +49,14 @@ assert fx_rate.compute(FX, {"fx": {"usd": False}})["rate"] == fx_rate.compute(FX
 assert fx_rate.settings({"fx": {"usd": "no", "aed_factor": -1}}) == fx_rate.DEFAULTS
 assert fx_rate.settings({"fx": 7}) == fx_rate.DEFAULTS
 
+# disagreement warning: spread = max/min - 1 over direct dollar, direct tether, dirham, bitcoin
+agree = {**FX, "btc": {"toman": src(("x", 3_000_000_000)), "usd": src(("g", 10_000))}}  # btc -> 300000
+ra = fx_rate.compute(agree, CFG)
+assert abs(ra["spread"] - (300000 / 291000 - 1)) < 1e-9 and ra["spread"] < 0.04
+assert fx_rate.compute(FX, CFG)["spread"] > fx_rate.SPREAD_WARN and fx_rate.compute({}, CFG)["spread"] is None
+assert "اختلاف دارند" in notify.build_fx_message({"usd_toman": 1, "fx": FX}, CFG) and \
+       "اختلاف دارند" not in notify.build_fx_message({"usd_toman": 1, "fx": {**agree, "items": [item("usd", ("a", 300000)), item("aed", ("d", 81700))]}}, CFG)
+
 # 9: product cost and history use the final rate
 data = {"usd_toman": 1000, "usd_per_ton": 1000, "fx": FX, "history": [{"t": "2026-11-29T05:00:00Z", "r": 1000}]}
 product = {"name": "p", "tons": 1, "cnt": 1, "oon": 0, "opct": 0, "ofix": 0, "costs": []}

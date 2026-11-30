@@ -16,6 +16,7 @@ DEFAULTS = {
 }
 METHODS = {"aed": "دلار تقریبی از درهم", "btc": "دلار تقریبی از بیت‌کوین"}
 BTC_USD_TOL = 0.02  # a global BTC quote further than this from the median is dropped
+SPREAD_WARN = 0.03  # shortcut: one fixed limit (usual dollar/tether gap is ~0.6%), tune if the warning is noisy
 
 
 def settings(cfg: dict) -> dict:
@@ -76,6 +77,9 @@ def compute(fx: dict | None, cfg: dict) -> dict:
         vals = direct + list(extra.values())
         out[cur] = {"on": s[cur], "direct_avg": _mean(direct), "direct_n": len(direct), "extra": extra,
                     "avg": _mean(vals), "n": len(vals)}
+    # the independent estimates (direct dollar, direct tether, dirham, bitcoin) should roughly agree
+    est = [v for v in (out["usd"]["direct_avg"], out["usdt"]["direct_avg"], out["aed"]["value"], out["btc"]["value"]) if v]
+    out["spread"] = max(est) / min(est) - 1 if len(est) > 1 else None
     # if one side is off or has no source, the other one is the rate (reported through the counts)
     out["rate"] = _mean([out[c]["avg"] for c in ("usd", "usdt") if out[c]["avg"]])
     return out
