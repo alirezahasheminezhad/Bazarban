@@ -223,6 +223,9 @@ const num = v => parseFloat(toEn(v).replace(/[^\d.]/g,'')) || 0;
 const fa = (n,d=0) => (n==null || !isFinite(n)) ? '—' : Number(n).toLocaleString('fa-IR',{maximumFractionDigits:d});
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const mean = v => v.length ? v.reduce((a,b)=>a+b,0)/v.length : null;
+/* زمان انتشار (ته اجرای آپدیت) = لحظه‌ای که پیام کانال هم می‌رسد؛ ساعت نمایشی همان ساعت پیام تلگرام است */
+const pubAt = d => d?.published || d?.fx?.updated || d?.updated;
+const clock = iso => new Date(iso).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Tehran'});
 const ago = iso => { const m = Math.max(0,Math.round((Date.now()-new Date(iso))/6e4)); return m<1?'همین الان':m<60?fa(m)+' دقیقه پیش':m<1440?fa(Math.round(m/60))+' ساعت پیش':fa(Math.round(m/1440))+' روز پیش'; };
 const lsGet = (k,d) => { try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch{ return d; } };
 const lsSet = (k,v) => { try{ localStorage.setItem(k,JSON.stringify(v)); }catch{} };
@@ -496,7 +499,7 @@ const viewHist=()=>'<div id="hxSlot"></div>';
 function viewSet(){
   return `<section class="sec"><h2>ظاهر</h2><div class="card"><div class="seg" style="box-shadow:none;background:transparent" role="group" aria-label="تم">${THEMES.map(t=>`<button data-th="${t}" aria-pressed="${t===theme}">${THEME_FA[t]}</button>`).join('')}</div></div></section>
   <section class="sec"><h2>داده</h2><div class="card">
-    <div class="opt"><div><b>آخرین به‌روزرسانی قیمت</b><p>${S.data?.updated?ago(S.data.updated):'—'}</p></div><button class="btn ghost" id="setRefresh">به‌روزرسانی</button></div>
+    <div class="opt"><div><b>آخرین به‌روزرسانی قیمت</b><p>${S.data?.updated?ago(pubAt(S.data))+' · ساعت '+clock(S.data.updated):'—'}</p></div><button class="btn ghost" id="setRefresh">به‌روزرسانی</button></div>
     <div class="opt"><div><b>منبع داده</b><p dir="ltr" style="text-align:start">github.com/alirezahasheminezhad/Bazarban</p></div></div>
     <div class="opt"><div><b>تنظیمات منابع</b><p>خاموش/روشن‌کردن منابع در نسخه وب انجام می‌شود و همین‌جا اعمال می‌شود.</p></div></div></div></section>
   <section class="sec"><h2>حساب</h2><div class="card"><div class="opt"><div><b>خروج</b><p>رمز دوباره خواسته می‌شود</p></div><button class="btn ghost" id="logout">خروج</button></div></div></section>
@@ -504,10 +507,13 @@ function viewSet(){
 }
 
 let tab='home';
+function updateStatus(){
+  const s=$('#status'), d=S.data;
+  const fresh=d?.updated && (Date.now()-new Date(pubAt(d)))<45*6e4;
+  s.innerHTML=d?.updated?`<span class="status"><span class="dot ${!S.online?'off':fresh?'':'stale'}"></span>${S.online?ago(pubAt(d))+' · '+clock(d.updated):'آفلاین · داده ذخیره‌شده'}</span>`:'';
+}
 function render(){
-  const s=$('#status');
-  const fresh=S.data?.updated && (Date.now()-new Date(S.data.updated))<45*6e4;
-  s.innerHTML=S.data?.updated?`<span class="status"><span class="dot ${!S.online?'off':fresh?'':'stale'}"></span>${S.online?ago(S.data.updated):'آفلاین · داده ذخیره‌شده'}</span>`:'';
+  updateStatus();
   document.querySelectorAll('nav.tabs button').forEach(b=>{ if(b.dataset.tab===tab) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
   const v={home:viewHome,calc:viewCalc,market:viewMarket,hist:viewHist,set:viewSet}[tab]();
   $('#view').innerHTML=`<div class="view">${v}</div>`;
@@ -555,7 +561,8 @@ $('#view').addEventListener('input',onEdit);
 $('#view').addEventListener('change',onEdit);
 addEventListener('scroll',()=>$('.appbar').classList.toggle('scrolled',scrollY>4),{passive:true});
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) load(); });
-setInterval(load,5*60*1000);
+setInterval(()=>{ if(!document.hidden) load(); },60*1000);  // فایل ~۳۰ کیلوبایت است؛ هر دقیقه (فقط وقتی برنامه باز است) تا همزمان با پیام کانال بیاید
+setInterval(updateStatus,20*1000);  // «۸ دقیقه پیش» ثابت نماند
 
 render(); load();
 if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});

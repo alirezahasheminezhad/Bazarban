@@ -1,6 +1,8 @@
 name: android-apk
 # APK اندروید (Capacitor) را از پوشه‌ی app/ می‌سازد و در Release غلتان android-latest می‌گذارد.
-# shortcut: APK با کلید debug امضا می‌شود (برای نصب مستقیم کافی است)؛ برای Play Store باید keystore واقعی در Secrets گذاشت.
+# امضا: با کلید ثابتِ ذخیره‌شده در Secrets (ANDROID_KEYSTORE_B64 = base64 فایل keystore، ANDROID_KS_PASS = رمز؛ alias = bazarban)
+# و versionCode = شماره‌ی اجرا، تا هر APK جدید روی قبلی نصب شود. اگر Secrets نباشد، مثل قبل APK با کلید debug ساخته می‌شود
+# (آن APK روی نسخه‌ی قبلی نصب نمی‌شود، چون هر بار کلید تازه است). هیچ کلید یا رمزی داخل ریپو نیست.
 on:
   push:
     branches: [main]
@@ -20,6 +22,10 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - name: Build Android project
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KS_PASS }}
+          RUN: ${{ github.run_number }}
         run: |
           mkdir -p /tmp/cap && cd /tmp/cap
           cp -r "$GITHUB_WORKSPACE/app" ./app
@@ -35,12 +41,30 @@ jobs:
           npx cap add android
           npx capacitor-assets generate --android --iconBackgroundColor '#14214f' --iconBackgroundColorDark '#14214f'
           npx cap sync android
-          cd android && ./gradlew assembleDebug --no-daemon
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/bazarban.keystore"
+            export KS_FILE="$RUNNER_TEMP/bazarban.keystore" TASK=assembleRelease OUT=release/app-release.apk
+            keytool -list -v -keystore "$KS_FILE" -storepass "$KS_PASS" | grep SHA256
+            cat >> android/app/build.gradle <<'EOF'
+          android {
+              signingConfigs { release {
+                  storeFile file(System.getenv("KS_FILE")); storePassword System.getenv("KS_PASS")
+                  keyAlias "bazarban"; keyPassword System.getenv("KS_PASS") } }
+              defaultConfig { versionCode Integer.parseInt(System.getenv("RUN")); versionName "1.0." + System.getenv("RUN") }
+              buildTypes { release { signingConfig signingConfigs.release } }
+          }
+          EOF
+          else
+            echo "::warning::Secrets ANDROID_KEYSTORE_B64/ANDROID_KS_PASS not set: debug-signed APK (cannot update over a previous install)"
+            export TASK=assembleDebug OUT=debug/app-debug.apk
+          fi
+          echo "TASK=$TASK" >> "$GITHUB_ENV"; echo "OUT=$OUT" >> "$GITHUB_ENV"
+          cd android && ./gradlew "$TASK" --no-daemon
       - name: Publish APK to Releases (rolling android-latest)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp /tmp/cap/android/app/build/outputs/apk/debug/app-debug.apk Bazarban.apk
+          cp "/tmp/cap/android/app/build/outputs/apk/$OUT" Bazarban.apk
           gh release view android-latest >/dev/null 2>&1 || \
             gh release create android-latest --title "نسخه اندروید (همیشه آخرین)" \
               --notes "APK اندروید بازاربان؛ با هر تغییر در پوشه app خودکار ساخته می‌شود. دانلود کنید و نصب کنید (اجازه‌ی نصب از منبع ناشناس لازم است)." \

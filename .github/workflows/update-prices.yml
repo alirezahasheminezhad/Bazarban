@@ -53,6 +53,14 @@ jobs:
         if: ${{ steps.fetch.outcome == 'success' }}
         continue-on-error: true
         run: python price_history.py
+      - name: Stamp the publish time (the app shows its age from this, so it matches the moment the bots post)
+        run: |
+          python3 - <<'PY'
+          import json, datetime as dt
+          d = json.load(open("data.json", encoding="utf-8"))
+          d["published"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          open("data.json", "w", encoding="utf-8").write(json.dumps(d, ensure_ascii=False, indent=2) + "\n")
+          PY
       - name: Publish data.json to the data branch (single commit, no history growth)
         run: |
           d=$(mktemp -d)
