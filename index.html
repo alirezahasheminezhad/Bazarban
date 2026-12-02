@@ -143,7 +143,7 @@ dialog::backdrop{background:#0006}
     <div class="bar">
       <div class="logo" aria-hidden="true">ب</div>
       <h1>بازاربان<span>هزینه تمام‌شده بار</span></h1>
-      <nav class="nav" aria-label="بخش‌ها"><a href="#top">داشبورد</a><a href="#p_t">زردچوبه</a><a href="#p_b">فلفل سیاه</a><a href="#fx">ارز و طلا</a><a href="#world">قیمت جهانی</a></nav>
+      <nav class="nav" aria-label="بخش‌ها"><a href="#top">داشبورد</a><a href="#p_t">زردچوبه</a><a href="#p_b">فلفل سیاه</a><a href="#fx">ارز و طلا</a><a href="#hist">تاریخچه</a><a href="#world">قیمت جهانی</a></nav>
       <div class="acts">
         <div class="pill"><i class="dot" id="dot"></i><span id="upd">در حال دریافت اطلاعات...</span></div>
         <button class="x" type="button" data-act="src">تنظیمات منابع</button>
@@ -181,6 +181,13 @@ dialog::backdrop{background:#0006}
     <div class="card">
       <div class="ch">محاسبات دلار تقریبی</div>
       <div class="fxg" id="estList"></div>
+    </div>
+  </section>
+
+  <section class="grid" id="hist">
+    <div class="card">
+      <div class="ch"><span class="ico"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></span>تاریخچه قیمت‌ها (شمسی)<span class="tag">روزانه و ساعتی</span></div>
+      <div id="hxSite"></div>
     </div>
   </section>
 
@@ -1238,5 +1245,7 @@ async function loadLiveUsdt(){
 loadLiveUsdt();
 setInterval(loadLiveUsdt,30000);
 </script>
+<script src="app/history.js"></script>
+<script>Hx.mount(document.getElementById('hxSite'))</script>
 </body>
 </html>

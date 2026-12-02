@@ -35,6 +35,7 @@ jobs:
         run: |
           git fetch --depth=1 origin data 2>/dev/null && git show FETCH_HEAD:data.json > data.json || echo "no data branch yet; using data.json from main"
           git show FETCH_HEAD:fx_history.json > "$RUNNER_TEMP/fxh" 2>/dev/null && cp "$RUNNER_TEMP/fxh" fx_history.json || echo "no fx history yet"
+          git show FETCH_HEAD:price_history.json > "$RUNNER_TEMP/ph" 2>/dev/null && cp "$RUNNER_TEMP/ph" price_history.json || echo "no price archive yet"
       - name: Fetch NCDEX prices and USD/Toman, then build data.json
         id: fetch
         run: python fetch_prices.py 2>&1 | tee fetch.log
@@ -48,11 +49,16 @@ jobs:
         if: ${{ steps.fetch.outcome == 'success' }}
         continue-on-error: true
         run: python world_prices.py
+      - name: Update the daily/hourly price archive (a failure here must not stop the update)
+        if: ${{ steps.fetch.outcome == 'success' }}
+        continue-on-error: true
+        run: python price_history.py
       - name: Publish data.json to the data branch (single commit, no history growth)
         run: |
           d=$(mktemp -d)
           cp data.json "$d/"
           if [ -f fx_history.json ]; then cp fx_history.json "$d/"; fi
+          if [ -f price_history.json ]; then cp price_history.json "$d/"; fi
           cd "$d"
           git init -q -b data
           git config user.name "github-actions[bot]"
