@@ -1,5 +1,6 @@
 """Durable price archive: one record per Tehran day per metric (open/close/low/high/sum/count)
 plus hourly samples for the last 7 days. The site and the app turn the days into Jalali dates.
+Per day it also keeps every source's own open/close/low/high/mean ("src"), so the UI can show each source's floor and ceiling.
 Run after fetch_prices.py / fx_prices.py; reads data.json, updates price_history.json."""
 import json
 import sys
@@ -17,6 +18,22 @@ def parse(t: str) -> datetime:
     return datetime.fromisoformat(t.replace("Z", "+00:00"))
 
 
+def mean(v: list) -> float | None:
+    return sum(v) / len(v) if v else None
+
+
+def sources(data: dict) -> dict:
+    """Metric id -> {source name: price} for this run."""
+    out = {}
+    for it in (data.get("fx") or {}).get("items", []):
+        if it.get("id") in FX_IDS:
+            out[it["id"]] = {x["s"]: x["v"] for x in it.get("sources", []) if (x.get("v") or 0) > 0}
+    btc = (data.get("fx") or {}).get("btc") or {}
+    for key, metric in (("toman", "btc_irt"), ("usd", "btc_usd")):
+        out[metric] = {x["s"]: x["v"] for x in btc.get(key, []) if (x.get("v") or 0) > 0}
+    return {m: v for m, v in out.items() if v}
+
+
 def sample(data: dict) -> dict:
     """Metric id -> value for this run (missing metrics are simply left out)."""
     s = {}
@@ -27,19 +44,30 @@ def sample(data: dict) -> dict:
     for it in (data.get("fx") or {}).get("items", []):
         if it.get("id") in FX_IDS and (it.get("avg") or 0) > 0:
             s[it["id"]] = it["avg"]
+    for m, v in sources(data).items():
+        if m.startswith("btc_"):
+            s[m] = round(mean(list(v.values())), 4)
     return s
 
 
-def add(hist: dict, t: datetime, s: dict) -> None:
+def bump(box: dict, key: str, v: float) -> None:
+    r = box.get(key)
+    if r is None:
+        box[key] = {"o": v, "c": v, "lo": v, "hi": v, "s": v, "n": 1}
+    else:
+        r["c"], r["lo"], r["hi"] = v, min(r["lo"], v), max(r["hi"], v)
+        r["s"], r["n"] = round(r["s"] + v, 4), r["n"] + 1
+
+
+def add(hist: dict, t: datetime, s: dict, srcs: dict | None = None) -> None:
     loc = t.astimezone(TEHRAN)
     day = hist["days"].setdefault(loc.strftime("%Y-%m-%d"), {})
     for m, v in s.items():
-        r = day.get(m)
-        if r is None:
-            day[m] = {"o": v, "c": v, "lo": v, "hi": v, "s": v, "n": 1}
-        else:
-            r["c"], r["lo"], r["hi"] = v, min(r["lo"], v), max(r["hi"], v)
-            r["s"], r["n"] = round(r["s"] + v, 4), r["n"] + 1
+        bump(day, m, v)
+    # shortcut: per-source detail makes the file ~1.5 MB/year; split it by month when it passes a few MB
+    for m, per in (srcs or {}).items():
+        for name, v in per.items():
+            bump(day.setdefault("src", {}).setdefault(m, {}), name, v)
     hist["hours"].setdefault(loc.strftime("%Y-%m-%dT%H"), {}).update(s)  # last sample of the hour wins
     hist["last_t"] = t.isoformat()
 
@@ -59,7 +87,7 @@ def update(hist: dict, data: dict) -> bool:
     t = parse(data["updated"])
     if hist.get("last_t") and t <= parse(hist["last_t"]):
         return False  # same run seen twice
-    add(hist, t, sample(data))
+    add(hist, t, sample(data), sources(data))
     for k in sorted(hist["hours"])[:-HOURS_KEPT]:
         del hist["hours"][k]
     return True

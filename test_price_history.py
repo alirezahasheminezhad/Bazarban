@@ -4,9 +4,11 @@ from datetime import datetime, timezone
 import price_history as ph
 
 D1 = {"updated": "2026-12-02T10:00:00Z", "history": [{"r": 300000, "p": 2500, "b": 8000}],
-      "fx": {"items": [{"id": "usd", "avg": 298000}, {"id": "gold", "avg": 26000000}, {"id": "x", "avg": 5}]}}
+      "fx": {"items": [{"id": "usd", "avg": 298000, "sources": [{"s": "a", "v": 297000}, {"s": "b", "v": 299000}]},
+                       {"id": "gold", "avg": 26000000}, {"id": "x", "avg": 5}],
+             "btc": {"toman": [{"s": "n", "v": 17e9}, {"s": "m", "v": 19e9}], "usd": [{"s": "k", "v": 58000}]}}}
 D2 = {**D1, "updated": "2026-12-02T11:00:00Z", "history": [{"r": 302000, "p": 2600, "b": 8000}],
-      "fx": {"items": [{"id": "usd", "avg": 300000}]}}
+      "fx": {"items": [{"id": "usd", "avg": 300000, "sources": [{"s": "a", "v": 301000}, {"s": "b", "v": 299500}]}]}}
 D3 = {**D1, "updated": "2026-12-02T21:00:00Z"}  # 00:30 Tehran next day
 
 h = {"v": 1, "last_t": "", "days": {}, "hours": {}}
@@ -16,6 +18,10 @@ d = h["days"]["2026-12-02"]
 assert d["rate"] == {"o": 300000, "c": 302000, "lo": 300000, "hi": 302000, "s": 602000, "n": 2}
 assert d["usd"]["s"] / d["usd"]["n"] == 299000 and "x" not in d
 assert d["gold"]["n"] == 1, "a metric missing in a run is not counted"
+src = d["src"]["usd"]
+assert src["a"] == {"o": 297000, "c": 301000, "lo": 297000, "hi": 301000, "s": 598000, "n": 2}, "per-source floor/ceiling"
+assert src["b"]["lo"] == 299000 and src["b"]["hi"] == 299500
+assert d["btc_irt"]["o"] == 18e9 and d["src"]["btc_irt"]["m"]["hi"] == 19e9 and "gold" not in d["src"]
 assert ph.update(h, D3) and "2026-12-03" in h["days"], "Tehran midnight starts a new day"
 h = {"v": 1, "last_t": "", "days": {}, "hours": {}}
 for i in range(ph.HOURS_KEPT + 5):

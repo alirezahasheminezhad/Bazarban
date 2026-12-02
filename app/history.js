@@ -4,7 +4,7 @@
 const SRC = 'https://raw.githubusercontent.com/alirezahasheminezhad/Bazarban/data/price_history.json';
 const METRICS = [
   ['rate', 'دلار نهایی', 'تومان'], ['usd', 'دلار', 'تومان'], ['usdt', 'تتر', 'تومان'], ['gold', 'طلا', 'تومان'],
-  ['coin', 'سکه', 'تومان'], ['aed', 'درهم', 'تومان'], ['afn', 'افغانی', 'تومان'], ['pkr', 'روپیه پاکستان', 'تومان'],
+  ['coin', 'سکه', 'تومان'], ['btc_irt', 'بیت‌کوین (تومان)', 'تومان'], ['btc_usd', 'بیت‌کوین (دلار)', 'دلار'], ['aed', 'درهم', 'تومان'], ['afn', 'افغانی', 'تومان'], ['pkr', 'روپیه پاکستان', 'تومان'],
   ['brent', 'نفت برنت', 'دلار'], ['turmeric', 'زردچوبه مبدأ', 'دلار / تن'], ['pepper', 'فلفل سیاه مبدأ', 'دلار / تن']];
 const RANGES = [['h', 'ساعتی (۷ روز)'], ['7', '۷ روز'], ['30', '۳۰ روز'], ['all', 'همه']];
 
@@ -33,8 +33,17 @@ const css = `
 .hx-st b{font-size:16px;font-weight:700;overflow-wrap:anywhere}
 .hx-ch{width:100%;height:auto;max-height:230px;direction:ltr;display:block}
 .hx-list{display:grid;border:1px solid var(--line);border-radius:16px;overflow:hidden;max-height:520px;overflow-y:auto}
-.hx-row{display:grid;grid-template-columns:1fr auto;gap:1px 12px;padding:11px 14px;border-bottom:1px solid var(--line);align-items:center}
+.hx-row{width:100%;text-align:start;background:none;border:0;color:inherit;display:grid;grid-template-columns:1fr auto;gap:1px 12px;padding:11px 14px;border-bottom:1px solid var(--line);align-items:center}
 .hx-row:last-child{border-bottom:0}
+.hx-row.has{cursor:pointer}.hx-row.has:active,.hx-row[aria-expanded=true]{background:var(--surface2,var(--card,#f5f8fc))}
+.hx-row .d i{font-style:normal;color:var(--acc);font-size:11px;margin-inline-start:8px}
+.hx-det{background:var(--surface2,var(--card,#f5f8fc));padding:4px 14px 12px;border-bottom:1px solid var(--line)}
+.hx-det .t{font-size:12px;color:var(--mute);padding:8px 0 4px}
+.hx-sr{padding:8px 0;border-bottom:1px dashed var(--line);display:grid;grid-template-columns:1fr auto;gap:0 10px;font-size:13px}
+.hx-sr:last-of-type{border-bottom:0}
+.hx-sr b{font-weight:700;font-size:14px;text-align:end}
+.hx-sr .nm{overflow-wrap:anywhere;direction:ltr;text-align:start}
+.hx-sr .s{grid-column:1/-1;font-size:11.5px;color:var(--mute);display:flex;gap:10px;flex-wrap:wrap}
 .hx-row .d{font-weight:600;font-size:14px}
 .hx-row .d small{font-weight:400;color:var(--mute);font-size:12px;margin-inline-start:6px}
 .hx-row .v{font-weight:700;font-size:15px;text-align:end}
@@ -48,7 +57,7 @@ function points(h, m, range) {
   if (range === 'h') return Object.keys(h.hours || {}).sort().filter(k => h.hours[k][m] != null).map(k => ({ k, v: h.hours[k][m] }));
   let ks = Object.keys(h.days || {}).sort().filter(k => h.days[k][m]);
   if (range !== 'all') ks = ks.slice(-Number(range));
-  return ks.map(k => { const r = h.days[k][m]; return { k, v: r.s / r.n, lo: r.lo, hi: r.hi, o: r.o, c: r.c, n: r.n }; });
+  return ks.map(k => { const r = h.days[k][m]; return { k, v: r.s / r.n, lo: r.lo, hi: r.hi, o: r.o, c: r.c, n: r.n, src: h.days[k].src?.[m] }; });
 }
 
 function chart(p, d) {
@@ -67,6 +76,15 @@ function chart(p, d) {
     ${t(L, H - 5, F_NUM.format(dateOf(p[0].k)), 'start')}${t(W - R, H - 5, F_NUM.format(dateOf(p[p.length - 1].k)), 'end')}</svg>`;
 }
 
+function detail(x, d) {
+  const names = Object.keys(x.src || {}); if (!names.length) return '';
+  const rows = names.map(nm => ({ ...x.src[nm], nm, a: x.src[nm].s / x.src[nm].n })).sort((a, b) => a.a - b.a);
+  const lo = Math.min(...rows.map(r => r.lo)), hi = Math.max(...rows.map(r => r.hi));
+  const gap = rows.length > 1 ? (rows[rows.length - 1].a / rows[0].a - 1) * 100 : null;
+  return `<div class="hx-det" hidden><div class="t">${fa(rows.length)} منبع · کف مطلق ${fa(lo, d)} · سقف مطلق ${fa(hi, d)}${gap == null ? '' : ` · اختلاف میانگین منابع ${fa(gap, 2)}٪`}</div>
+    ${rows.map(r => `<div class="hx-sr"><span class="nm">${r.nm}</span><b>${fa(r.a, d)}</b>
+      <span class="s"><span>کف ${fa(r.lo, d)}</span><span>سقف ${fa(r.hi, d)}</span><span>اولین ${fa(r.o, d)}</span><span>آخرین ${fa(r.c, d)}</span><span>${fa(r.n)} نمونه</span></span></div>`).join('')}</div>`;
+}
 const tag = c => c == null ? '' : `<span class="${c >= 0 ? 'hx-up' : 'hx-dn'}" dir="ltr">${c >= 0 ? '▲' : '▼'} ${fa(Math.abs(c), 2)}٪</span>`;
 
 function render(st) {
@@ -88,12 +106,13 @@ function render(st) {
         const prev = a[i + 1], cur = x.c ?? x.v, c = prev ? (cur / (prev.c ?? prev.v) - 1) * 100 : null;
         const day = F_NUM.format(dateOf(x.k)), wd = F_LONG.format(dateOf(x.k)).split(' ')[0];
         if (r === 'h') return `<div class="hx-row"><span class="d">${day}<small>${wd} · ساعت ${fa(+x.k.slice(11))}:۰۰</small></span><span class="v">${fa(x.v, d)}</span><span class="s">${tag(c)}</span></div>`;
-        return `<div class="hx-row"><span class="d">${day}<small>${wd}</small></span><span class="v">${fa(x.v, d)}</span>
-          <span class="s"><span>کمترین ${fa(x.lo, d)}</span><span>بیشترین ${fa(x.hi, d)}</span><span>پایانی ${fa(x.c, d)}</span><span>${fa(x.n)} نمونه</span>${tag(c)}</span></div>`;
+        const det = detail(x, d);
+        return `<button class="hx-row${det ? ' has' : ''}" ${det ? 'aria-expanded="false"' : ''}><span class="d">${day}<small>${wd}</small>${det ? '<i>منابع ▾</i>' : ''}</span><span class="v">${fa(x.v, d)}</span>
+          <span class="s"><span>کف ${fa(x.lo, d)}</span><span>سقف ${fa(x.hi, d)}</span><span>پایانی ${fa(x.c, d)}</span><span>${fa(x.n)} نمونه</span>${tag(c)}</span></button>${det}`;
       }).join('');
       const first = Object.keys(h.days || {}).sort()[0];
       body = `<div class="hx-st">${stats}</div>${p.length > 1 ? chart(p, d) : ''}<div class="hx-list">${rows}</div>
-        <div class="hx-note">واحد: ${meta[2]} · تقویم شمسی و ساعت تهران · ${r === 'h' ? 'آخرین قیمت هر ساعت' : 'قیمت هر روز = میانگین همه‌ی نمونه‌های آن روز'}${first ? ` · آرشیو از ${F_NUM.format(dateOf(first))}` : ''}</div>`;
+        <div class="hx-note">واحد: ${meta[2]} · تقویم شمسی و ساعت تهران · ${r === 'h' ? 'آخرین قیمت هر ساعت' : 'قیمت هر روز = میانگین همه‌ی نمونه‌های آن روز؛ روی هر روز بزنید تا کف و سقف هر منبع را ببینید'}${first ? ` · آرشیو از ${F_NUM.format(dateOf(first))}` : ''}</div>`;
     }
   }
   el.innerHTML = `<div class="hx-chips" role="group" aria-label="نوع قیمت">${chips}</div><div class="hx-seg" role="group" aria-label="بازه">${seg}</div>${body}`;
@@ -114,6 +133,8 @@ function mount(el) {
   el.classList.add('hx');
   const st = { el, h: lsGet(), m: 'usd', r: '30', failed: false };
   el.addEventListener('click', e => {
+    const row = e.target.closest('.hx-row.has');
+    if (row) { const det = row.nextElementSibling, open = det.hidden; det.hidden = !open; row.setAttribute('aria-expanded', open); row.querySelector('i').textContent = open ? 'منابع ▴' : 'منابع ▾'; return; }
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.m) st.m = b.dataset.m; else if (b.dataset.r) st.r = b.dataset.r; else return;
     render(st);
