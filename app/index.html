@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f6fb" id="metaTheme">
+<meta name="color-scheme" content="light dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>بازاربان</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+/* ============ فهرست ============
+   ۱ توکن‌های طراحی (لایت/دارک)  ۲ پایه  ۳ قفل  ۴ نوار بالا  ۵ کارت‌ها و لیست قیمت
+   ۶ ماشین‌حساب  ۷ ناوبری پایین  ۸ تنظیمات  ============================= */
+@font-face{font-family:Vazirmatn;src:url(fonts/Vazirmatn.woff2) format("woff2");font-weight:100 900;font-display:swap}
+
+/* ۱ — توکن‌ها: لایت پیش‌فرض، دارک OLED (خروجی ui-ux-pro-max: Financial Dashboard) */
+:root{
+  --bg:#f3f5fa;--surface:#fff;--surface2:#eef2f9;--line:#e1e7f1;
+  --ink:#0b1220;--mute:#56647e;--acc:#1d5eea;--acc-ink:#fff;--acc-soft:#e3ecff;
+  --up:#087a4f;--up-soft:#dcf5ea;--down:#c8243f;--down-soft:#fde4e8;--warn:#9a5b05;--warn-soft:#fdf0d5;
+  --hero1:#14214f;--hero2:#1d5eea;
+  --shadow:0 1px 2px rgba(15,23,42,.05),0 10px 28px -14px rgba(15,23,42,.22);
+  --r:18px;--r-sm:12px;--nav-h:68px;
+}
+:root[data-resolved=dark]{
+  --bg:#020617;--surface:#0e1223;--surface2:#171c30;--line:#243049;
+  --ink:#f1f5f9;--mute:#97a6c0;--acc:#7aa7ff;--acc-ink:#04122e;--acc-soft:#14264d;
+  --up:#34d399;--up-soft:#0b2a22;--down:#fb7185;--down-soft:#33121a;--warn:#fbbf24;--warn-soft:#33270a;
+  --hero1:#0b1330;--hero2:#1a3f9e;
+  --shadow:0 0 0 1px rgba(255,255,255,.03),0 12px 30px -16px rgba(0,0,0,.8);
+}
+
+/* ۲ — پایه */
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html{color-scheme:light}
+:root[data-resolved=dark]{color-scheme:dark}
+body{font-family:Vazirmatn,Tahoma,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.65;
+  font-variant-numeric:tabular-nums;min-height:100dvh;overscroll-behavior-y:contain;
+  padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom) + 18px)}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:8px}
+.num{direction:ltr;unicode-bidi:isolate;display:inline-block}
+small,.mute{color:var(--mute)}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* ۳ — قفل ورود */
+body.lock main,body.lock .appbar,body.lock nav.tabs{display:none}
+#lock{display:none}
+body.lock #lock{display:grid;min-height:100dvh;place-items:center;padding:24px}
+.lockcard{width:min(380px,100%);background:var(--surface);border-radius:24px;padding:28px 22px;box-shadow:var(--shadow);text-align:center;display:grid;gap:14px}
+.lockcard img{width:72px;height:72px;border-radius:20px;margin:auto}
+.lockcard h1{font-size:22px}
+
+/* ۴ — نوار بالا */
+.appbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;
+  padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;background:color-mix(in srgb,var(--bg) 86%,transparent);
+  backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid transparent}
+.appbar.scrolled{border-bottom-color:var(--line)}
+.appbar img{width:36px;height:36px;border-radius:11px}
+.appbar h1{font-size:17px;line-height:1.2;font-weight:700}
+.appbar h1 small{display:block;font-size:11.5px;font-weight:400}
+.grow{flex:1;min-width:0}
+.ibtn{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;color:var(--ink);background:var(--surface);box-shadow:var(--shadow)}
+.ibtn:active{transform:scale(.94)}
+.ibtn.spin svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(-360deg)}}
+
+main{padding:6px 16px 0;max-width:720px;margin:auto;display:grid;gap:18px}
+.view{display:grid;gap:18px;animation:in .24s ease both}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+.status{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--mute)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--up);box-shadow:0 0 0 0 var(--up);animation:pulse 2.4s infinite}
+.dot.stale{background:var(--warn);animation:none}
+.dot.off{background:var(--down);animation:none}
+@keyframes pulse{70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
+
+/* ۵ — هیرو و لیست قیمت */
+.hero{position:relative;overflow:hidden;border-radius:24px;padding:18px 18px 14px;color:#fff;
+  background:radial-gradient(120% 140% at 100% 0%,var(--hero2),var(--hero1) 62%);box-shadow:var(--shadow)}
+.hero .lbl{font-size:13px;opacity:.82;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.hero .big{font-size:clamp(34px,10vw,46px);font-weight:700;line-height:1.2;margin:6px 0 2px;letter-spacing:-.5px}
+.hero .big small{font-size:14px;font-weight:400;color:#fff;opacity:.75;margin-inline-start:6px}
+.hero .sub{display:flex;gap:8px;flex-wrap:wrap;font-size:12.5px;margin-top:6px}
+.hero .chip{background:rgba(255,255,255,.14);border-radius:99px;padding:3px 11px}
+.hero svg.spark{display:block;width:100%;height:54px;margin-top:10px}
+.warnbar{background:var(--warn-soft);color:var(--warn);border-radius:var(--r-sm);padding:9px 14px;font-size:13px}
+
+.sec{display:grid;gap:10px}
+.sec>h2{display:flex;align-items:center;gap:8px;font-size:15.5px;font-weight:700}
+.sec>h2 .n{width:22px;height:22px;border-radius:8px;background:var(--acc-soft);color:var(--acc);font-size:12px;display:grid;place-items:center}
+.sec>h2 small{margin-inline-start:auto;font-weight:400;font-size:12px}
+.card{background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
+
+/* کارت محصول: «لیست قیمت» دقیق شبیه لپ‌لیست */
+.prod{padding:16px;display:grid;gap:12px;text-align:start;width:100%}
+.prod .hd{display:flex;align-items:center;gap:10px}
+.prod .hd b{font-size:16px}
+.prod .hd .tag{margin-inline-start:auto}
+.tag{font-size:11.5px;border-radius:99px;padding:2px 10px;background:var(--acc-soft);color:var(--acc);white-space:nowrap}
+.tag.up{background:var(--up-soft);color:var(--up)}.tag.dn{background:var(--down-soft);color:var(--down)}.tag.wn{background:var(--warn-soft);color:var(--warn)}
+.price{font-size:30px;font-weight:700;line-height:1.2}
+.price small{font-size:13px;font-weight:400;margin-inline-start:6px}
+table.pl{width:100%;border-collapse:collapse;font-size:13.5px}
+table.pl th{font-weight:500;color:var(--mute);text-align:start;padding:7px 0;border-bottom:1px solid var(--line);font-size:12px}
+table.pl td{padding:9px 0;border-bottom:1px dashed var(--line)}
+table.pl tr:last-child td{border-bottom:0}
+table.pl td:last-child,table.pl th:last-child{text-align:end}
+table.pl td:last-child{font-weight:600}
+.spark{width:100%;height:42px}
+
+.list .row{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;padding:13px 16px;min-height:56px;width:100%;text-align:start;border-bottom:1px solid var(--line)}
+.list .row:last-child{border-bottom:0}
+.row .nm{font-weight:600;font-size:14.5px}
+.row .nm small{font-weight:400;font-size:12px;display:block}
+.row .vl{font-weight:700;font-size:16px;text-align:end}
+.row .vl small{font-weight:400;font-size:11.5px;display:block}
+.row.exp{background:var(--surface2)}
+.srcs{display:grid;gap:0;background:var(--surface2);padding:2px 16px 10px}
+.srcs div{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:12.5px;border-bottom:1px dashed var(--line)}
+.srcs div:last-child{border-bottom:0}
+.srcs .bad{color:var(--down)}
+.empty{padding:22px;text-align:center;color:var(--mute);font-size:13.5px}
+
+/* ۶ — ماشین‌حساب */
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--surface);border-radius:14px;padding:4px;box-shadow:var(--shadow);gap:4px}
+.seg button{min-height:44px;border-radius:11px;font-weight:600;font-size:14px;color:var(--mute)}
+.seg button[aria-pressed=true]{background:var(--acc);color:var(--acc-ink)}
+.form{padding:14px 16px;display:grid;gap:12px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fld{display:grid;gap:4px}
+.fld label{font-size:12.5px;color:var(--mute)}
+.inp{width:100%;min-height:48px;border:1.5px solid var(--line);background:var(--surface2);border-radius:var(--r-sm);padding:8px 12px;font-size:16px;font-weight:600;text-align:end}
+.inp:focus{border-color:var(--acc);outline:0;background:var(--surface)}
+select.inp{text-align:start;font-weight:500;font-size:14px;appearance:none}
+.cost{padding:12px 16px;display:grid;gap:8px;border-bottom:1px solid var(--line)}
+.cost:last-child{border-bottom:0}
+.cost .t{display:flex;align-items:center;gap:10px}
+.cost .t input.nm{flex:1;min-width:0;border:0;background:transparent;font-weight:600;font-size:15px;padding:6px 0}
+.cost .amt{font-size:12.5px;color:var(--mute);text-align:end}
+.cost.off{opacity:.5}
+.sw{position:relative;width:48px;height:28px;flex:none}
+.sw input{appearance:none;width:100%;height:100%;border-radius:99px;background:var(--line);cursor:pointer;transition:background .2s;margin:0}
+.sw input:checked{background:var(--acc)}
+.sw input::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.sw input:checked::after{transform:translateX(-20px)}
+.result{padding:18px 16px;display:grid;gap:12px}
+.result .tot{font-size:30px;font-weight:700;line-height:1.2}
+.bar{height:8px;border-radius:99px;background:var(--surface2);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);border-radius:99px;transition:width .3s}
+.bar i.d{background:var(--mute)}
+.bk{display:grid;gap:9px;font-size:13px}
+.bk .l{display:flex;justify-content:space-between;gap:8px;margin-bottom:3px}
+.btn{min-height:48px;border-radius:14px;padding:0 20px;font-weight:700;background:var(--acc);color:var(--acc-ink)}
+.btn.ghost{background:var(--surface2);color:var(--ink)}
+.btn:active{transform:scale(.98)}
+
+/* ۷ — ناوبری پایین (۴ مورد) */
+nav.tabs{position:fixed;inset-inline:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(4,1fr);
+  padding:6px 10px calc(6px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--surface) 92%,transparent);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line)}
+nav.tabs button{min-height:56px;display:grid;place-items:center;gap:1px;color:var(--mute);font-size:11.5px;font-weight:500;border-radius:14px;align-content:center}
+nav.tabs button[aria-current=page]{color:var(--acc)}
+nav.tabs button[aria-current=page] .pill{background:var(--acc-soft)}
+.pill{width:56px;height:30px;border-radius:99px;display:grid;place-items:center;transition:background .2s}
+
+/* ۸ — تنظیمات */
+.opt{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line);min-height:56px}
+.opt:last-child{border-bottom:0}
+.opt p{font-size:12px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="lock">
+
+<!-- قفل ورود (همان رمز نسخه وب؛ shortcut: قفل سمت کلاینت است و data.json عمومی می‌ماند) -->
+<form id="lock" autocomplete="off">
+  <div class="lockcard">
+    <img src="icons/icon-192.png" alt="">
+    <h1>بازاربان</h1>
+    <p class="mute">برای ورود رمز را وارد کنید</p>
+    <input class="inp" id="pw" type="password" inputmode="text" placeholder="رمز ورود" aria-label="رمز ورود" style="text-align:center">
+    <button class="btn" type="submit">ورود</button>
+    <p id="lockErr" style="color:var(--down);min-height:22px;font-size:13px" role="alert"></p>
+  </div>
+</form>
+
+<header class="appbar">
+  <img src="icons/icon-192.png" alt="">
+  <h1 class="grow">بازاربان<small id="status"></small></h1>
+  <button class="ibtn" id="btnRefresh" aria-label="به‌روزرسانی قیمت‌ها"><svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15.5-6.3L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.3L3 16"/><path d="M3 21v-5h5"/></svg></button>
+  <button class="ibtn" id="btnTheme" aria-label="تغییر تم"></button>
+</header>
+
+<main id="view" aria-live="polite"></main>
+
+<nav class="tabs" aria-label="بخش‌ها">
+  <button data-tab="home" aria-current="page"><span class="pill"><svg class="i" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>قیمت‌ها</button>
+  <button data-tab="calc"><span class="pill"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01"/></svg></span>محاسبه</button>
+  <button data-tab="market"><span class="pill"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></svg></span>بازار</button>
+  <button data-tab="set"><span class="pill"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span>تنظیمات</button>
+</nav>
+
+<script>
+/* ============ فهرست ============
+   ۱ ابزارها  ۲ قفل  ۳ تم  ۴ داده (GitHub)  ۵ منطق ارز (آینه‌ی index.html)  ۶ مدل هزینه
+   ۷ رندر صفحه‌ها  ۸ رویدادها  =============================================== */
+
+/* ۱ — ابزارها */
+const $ = s => document.querySelector(s);
+const FAD='۰۱۲۳۴۵۶۷۸۹', ARD='٠١٢٣٤٥٦٧٨٩';
+const toEn = s => String(s).replace(/[۰-۹]/g,c=>FAD.indexOf(c)).replace(/[٠-٩]/g,c=>ARD.indexOf(c)).replace(/[٬،,]/g,'').replace(/٫/g,'.');
+const num = v => parseFloat(toEn(v).replace(/[^\d.]/g,'')) || 0;
+const fa = (n,d=0) => (n==null || !isFinite(n)) ? '—' : Number(n).toLocaleString('fa-IR',{maximumFractionDigits:d});
+const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const mean = v => v.length ? v.reduce((a,b)=>a+b,0)/v.length : null;
+const ago = iso => { const m = Math.max(0,Math.round((Date.now()-new Date(iso))/6e4)); return m<1?'همین الان':m<60?fa(m)+' دقیقه پیش':m<1440?fa(Math.round(m/60))+' ساعت پیش':fa(Math.round(m/1440))+' روز پیش'; };
+const lsGet = (k,d) => { try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch{ return d; } };
+const lsSet = (k,v) => { try{ localStorage.setItem(k,JSON.stringify(v)); }catch{} };
+
+const ICON = {
+  sun:'<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  moon:'<svg class="i" viewBox="0 0 24 24"><path d="M21 13.5A9 9 0 1 1 10.5 3a7 7 0 0 0 10.5 10.5z"/></svg>',
+  auto:'<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>',
+  chev:'<svg class="i" viewBox="0 0 24 24" style="width:18px;height:18px"><path d="m6 9 6 6 6-6"/></svg>'
+};
+
+/* ۲ — قفل (همان هش نسخه وب) */
+const PASS_HASH='8d535a61860efcb4cc2db3fd8993e97f7d2d8e18170c7714caf6070079c68eb1';
+const sha = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+const unlock = () => document.body.classList.remove('lock');
+try{ if(localStorage.getItem('bazarban_auth')===PASS_HASH) unlock(); }catch{}
+$('#lock').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const h = await sha($('#pw').value);
+  if(h===PASS_HASH){ try{localStorage.setItem('bazarban_auth',h);}catch{} unlock(); }
+  else $('#lockErr').textContent='رمز اشتباه است';
+});
+
+/* ۳ — تم: auto | light | dark */
+let theme = lsGet('bzb_theme','auto');
+const mq = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme(){
+  const dark = theme==='dark' || (theme==='auto' && mq.matches);
+  document.documentElement.dataset.resolved = dark?'dark':'light';
+  $('#metaTheme').content = dark?'#020617':'#f3f5fa';
+  $('#btnTheme').innerHTML = ICON[theme==='auto'?'auto':dark?'moon':'sun'];
+}
+mq.addEventListener('change',applyTheme);
+const THEMES=['auto','light','dark'], THEME_FA={auto:'خودکار (طبق گوشی)',light:'روشن',dark:'تیره'};
+function setTheme(t){ theme=t; lsSet('bzb_theme',t); applyTheme(); render(); }
+$('#btnTheme').onclick = () => setTheme(THEMES[(THEMES.indexOf(theme)+1)%3]);
+applyTheme();
+
+/* ۴ — داده زنده از GitHub (شاخه data) + کش آفلاین */
+const RAW='https://raw.githubusercontent.com/alirezahasheminezhad/Bazarban/';
+const FX_DEF={usd:true,usdt:true,aed:true,btc:true,aed_in_usd:true,aed_in_usdt:true,btc_in_usd:true,btc_in_usdt:true,show_site:true,show_bot:true,use_final:true,aed_factor:3.6725};
+let S = { data:lsGet('bzb_data',null), off:new Set(lsGet('bzb_off',[])), fx:{...FX_DEF,...lsGet('bzb_fx',{})}, cfg:lsGet('bzb_cfg',null), online:true, loading:false };
+
+function fxSettings(raw){
+  const s={...FX_DEF};
+  Object.keys(FX_DEF).forEach(k=>{ if(k!=='aed_factor' && typeof raw?.[k]==='boolean') s[k]=raw[k]; });
+  const f=raw?.aed_factor; if(typeof f==='number' && f>=3 && f<=4.5) s.aed_factor=f;
+  return s;
+}
+async function load(){
+  if(S.loading) return; S.loading=true; $('#btnRefresh').classList.add('spin');
+  try{
+    const [d,c] = await Promise.all([
+      fetch(RAW+'data/data.json?_='+Date.now(),{cache:'no-store'}).then(r=>{ if(!r.ok) throw 0; return r.json(); }),
+      fetch(RAW+'main/config.json?_='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)
+    ]);
+    S.data=d; S.online=true; lsSet('bzb_data',trimData(d));
+    if(c){ S.cfg=c; if(Array.isArray(c.off)){ S.off=new Set(c.off); lsSet('bzb_off',c.off); } S.fx=fxSettings(c.fx); lsSet('bzb_fx',S.fx); lsSet('bzb_cfg',c); }
+  }catch{ S.online=false; }
+  S.loading=false; $('#btnRefresh').classList.remove('spin'); render();
+}
+const trimData = d => ({...d, history:(d.history||[]).slice(-60)});  // کش سبک برای حافظه گوشی
+$('#btnRefresh').onclick = load;
+
+/* ۵ — منطق ارز: آینه‌ی index.html (FXCALC) */
+const METHODS={aed:1,btc:1};
+function computeRate(fx,off,s){
+  const live=(g,rows)=>{ const seen=new Map(); (rows||[]).forEach(x=>{ if(!off.has(`fx|${g}|${x.s}`) && x.v>0 && !seen.has(x.s)) seen.set(x.s,x.v); }); return [...seen.values()]; };
+  const items=Object.fromEntries((fx?.items||[]).map(i=>[i.id,i.sources]));
+  const aed=s.aed?live('aed',items.aed):[], aa=mean(aed);
+  const out={aed:{avg:aa,n:aed.length,value:aa?aa*s.aed_factor:null}};
+  const irt=s.btc?live('btc_irt',fx?.btc?.toman):[];
+  let usd=s.btc?live('btc_usd',fx?.btc?.usd):[];
+  if(usd.length){ const q=[...usd].sort((a,b)=>a-b), med=(q[(q.length-1)>>1]+q[q.length>>1])/2; usd=usd.filter(p=>Math.abs(p/med-1)<=0.02); }
+  const ia=mean(irt), ua=mean(usd);
+  out.btc={value:ia&&ua?ia/ua:null};
+  ['usd','usdt'].forEach(c=>{
+    const direct=s[c]?live(c,items[c]):[];
+    const extra=Object.keys(METHODS).filter(m=>s[c]&&s[`${m}_in_${c}`]&&out[m].value).map(m=>out[m].value);
+    const vals=[...direct,...extra];
+    out[c]={avg:mean(vals),n:vals.length};
+  });
+  const est=[mean(s.usd?live('usd',items.usd):[]),mean(s.usdt?live('usdt',items.usdt):[]),out.aed.value,out.btc.value].filter(Boolean);
+  out.spread=est.length>1?Math.max(...est)/Math.min(...est)-1:null;
+  out.rate=mean(['usd','usdt'].map(c=>out[c].avg).filter(Boolean));
+  return out;
+}
+function aggregate(src,tol=.02,digits=0){
+  const v=src.map(x=>x.v), n=v.length;
+  const best=v.map(a=>v.filter(w=>Math.abs(w/a-1)<=tol)).reduce((x,y)=>y.length>x.length?y:x);
+  const s=[...best].sort((a,b)=>a-b), med=(s[(s.length-1)>>1]+s[s.length>>1])/2;
+  const sources=src.map(x=>({...x,ok:n===1||best.length===1||Math.abs(x.v/med-1)<=tol}));
+  return {avg:+(v.reduce((a,b)=>a+b,0)/n).toFixed(digits),conf:n===1?null:Math.round(100*(best.length===1?1:best.length)/n),n,k:sources.filter(x=>x.ok).length,sources};
+}
+const fxItems = () => (S.data?.fx?.items||[]).flatMap(it=>{
+  const src=it.sources.filter(x=>!S.off.has(`fx|${it.id}|${x.s}`));
+  if(src.length===it.sources.length) return [it];
+  return src.length?[{...it,...aggregate(src,.02,it.unit?2:0)}]:[];
+});
+function rateInfo(){
+  const d=S.data; if(!d) return null;
+  const res=computeRate(d.fx,S.off,S.fx);
+  const final=S.fx.use_final && res.rate>0;
+  return { rate:final?res.rate:d.usd_toman, final, res };
+}
+
+/* ۶ — مدل هزینه (همان محاسبه index.html) */
+const newCosts=()=>[['هزینه تبدیل ارز','pct'],['حمل بین‌المللی','cont'],['بیمه','pct'],['گمرک','pct'],['ترخیص','cont'],['انبارداری','ton'],['هزینه بنگاه‌داری','pct'],['حمل داخلی','cont']].map(([n,t])=>({on:1,n,t,v:0}));
+const TYPES={pct:'درصد از مبدأ',cont:'ثابت هر کانتینر',ton:'ثابت هر تن',kg:'ثابت هر کیلو',all:'ثابت کل محموله'};
+const PRODUCTS={t:{name:'زردچوبه قلم',short:'زردچوبه',field:'usd_per_ton',hist:'p',src:'NCDEX هند'},b:{name:'فلفل سیاه نکوبیده (قلم)',short:'فلفل سیاه',field:'pepper_usd_per_ton',hist:'b',src:'NCDEX هند'}};
+const defCalc=k=>{ const c=S.cfg?.products?.[k]; return c?{tons:c.tons,cnt:c.cnt,oon:c.oon,opct:c.opct,ofix:c.ofix,costs:c.costs.map(x=>({...x}))}:{tons:25,cnt:1,oon:1,opct:10,ofix:0,costs:newCosts()}; };
+let CALC = lsGet('bzb_calc',null) || {t:defCalc('t'),b:defCalc('b')};
+let calcKey = 't';
+const saveCalc=()=>lsSet('bzb_calc',CALC);
+
+function model(c,price,rate){
+  const wt=c.tons*c.cnt, goods=price*wt;
+  const originExtra=c.oon?goods*c.opct/100+c.ofix*c.cnt:0;
+  const origin=goods+originExtra, base=origin*rate;
+  const parts=[{n:'قیمت جهانی کالا',v:goods*rate,d:1},{n:'هزینه‌های مبدأ',v:originExtra*rate,d:1,off:!c.oon}];
+  c.costs.forEach((x,i)=>{
+    const v=!x.on?0:x.t==='pct'?base*x.v/100:x.t==='cont'?x.v*c.cnt:x.t==='ton'?x.v*wt:x.t==='kg'?x.v*wt*1000:x.v;
+    parts.push({n:x.n||'—',v,off:!x.on,i});
+  });
+  const total=parts.reduce((s,p)=>s+p.v,0);
+  return {wt,goods,origin,base,parts,total,perKg:wt?total/wt/1000:0,perTon:wt?total/wt:0};
+}
+
+/* ۷ — رندر */
+function spark(vals,color='#fff',fill=true){
+  const v=vals.filter(x=>x>0); if(v.length<2) return '';
+  const mn=Math.min(...v), mx=Math.max(...v), W=300, H=54, p=4, rg=(mx-mn)||1;
+  const pts=v.map((y,i)=>[p+i*(W-2*p)/(v.length-1), H-p-(y-mn)/rg*(H-2*p)]);
+  const line=pts.map(([x,y],i)=>(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)).join('');
+  const id='g'+Math.random().toString(36).slice(2,7);
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${fill?`<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".32"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><path d="${line}L${W-p} ${H}L${p} ${H}Z" fill="url(#${id})"/>`:''}<path d="${line}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+}
+const chg = (a,b)=> a&&b ? (a/b-1)*100 : null;
+const chgTag = c => c==null?'':`<span class="tag ${c>=0?'up':'dn'}" dir="ltr">${c>=0?'▲':'▼'} ${fa(Math.abs(c),1)}٪</span>`;
+
+function productCard(k,rate){
+  const P=PRODUCTS[k], price=S.data[P.field];
+  if(!(price>0)) return '';
+  const m=model(CALC[k],price,rate), h=S.data.history||[];
+  const day=h.length?h.filter(x=>x[P.hist]>0&&x.r>0):[];
+  const first=day[0], c=first?chg(m.perKg,first[P.hist]*first.r/1000):null;
+  const up=m.base?Math.max((m.total/m.base-1)*100,0):0;
+  const cont=CALC[k].tons*1000;
+  return `<button class="card prod" data-go="calc:${k}" aria-label="محاسبه ${P.name}">
+    <div class="hd"><b>${P.name}</b><span class="tag">${P.src}</span></div>
+    <div><div class="price">${fa(m.perKg)}<small>تومان / کیلو (تمام‌شده)</small></div></div>
+    ${spark(day.slice(-48).map(x=>x[P.hist]*x.r/1000),'var(--acc)')}
+    <table class="pl" aria-label="لیست قیمت ${P.name}">
+      <thead><tr><th>واحد</th><th>قیمت تمام‌شده (تومان)</th></tr></thead>
+      <tbody>
+        <tr><td>هر کیلو</td><td><span class="num">${fa(m.perKg)}</span></td></tr>
+        <tr><td>هر تن</td><td><span class="num">${fa(m.perTon)}</span></td></tr>
+        <tr><td>هر کانتینر (${fa(CALC[k].tons)} تن)</td><td><span class="num">${fa(m.perTon*CALC[k].tons)}</span></td></tr>
+        <tr><td>کل محموله (${fa(m.wt)} تن)</td><td><span class="num">${fa(m.total)}</span></td></tr>
+        <tr><td>قیمت جهانی (دلار / تن)</td><td><span class="num">${fa(price)}</span></td></tr>
+        <tr><td>قیمت مبدأ (تومان / کیلو)</td><td><span class="num">${fa(price*rate/1000)}</span></td></tr>
+        <tr><td>افزایش نسبت به مبدأ</td><td>${fa(up,1)}٪</td></tr>
+        <tr><td>تغییر قیمت تمام‌شده (۲۴ ساعت)</td><td>${c==null?'—':chgTag(c)}</td></tr>
+      </tbody></table></button>`;
+}
+
+function fxRow(it,i){
+  const unit=it.unit?` ${esc(it.unit)}`:'';
+  const tag = it.conf==null?'':`<span class="tag ${it.conf>=90?'up':it.conf>=70?'wn':'dn'}">اطمینان ${fa(it.conf)}٪</span>`;
+  const sub=`${fa(it.k??it.sources.length)} از ${fa(it.n??it.sources.length)} منبع`;
+  return `<button class="row" data-fx="${i}" aria-expanded="false"><span class="nm">${esc(it.name)}<small>${sub} ${tag}</small></span><span class="vl"><span class="num">${fa(it.avg,it.unit?2:0)}</span><small>${it.unit?esc(it.unit):'تومان'}</small></span></button>`;
+}
+function fxDetail(it){
+  return `<div class="srcs">${it.sources.map(s=>`<div class="${s.ok===false?'bad':''}"><span><span class="num">${fa(s.v,it.unit?2:0)}</span></span><span dir="ltr">${esc(s.s)}${s.ok===false?' · ناهمخوان':''}</span></div>`).join('')}</div>`;
+}
+
+const WORLD_FA={spices_board:'Spices Board هند',arm_pk:'ARM پاکستان',govi:'Govi Saviya سری‌لانکا',ipc:'IPC فلفل',manual:'واردشده دستی',spices_weekly:'Spices Board هفتگی'};
+const itemId=i=>[i.source,i.name,i.spice,i.commodity,i.market,i.grade].filter(Boolean).join(' · ');
+function worldRows(){
+  const w=S.data?.world||{}, out=[];
+  Object.keys(WORLD_FA).forEach(k=>{
+    const it=w[k]?.items; if(!Array.isArray(it)||S.off.has('w|'+k)) return;
+    const rows=it.filter(i=>!S.off.has(`w|${k}|${itemId(i)}`));
+    if(!rows.length) return;
+    out.push(`<div class="sec"><h2>${WORLD_FA[k]}<small>${w[k].date?esc(w[k].date):''}</small></h2><div class="card list">${rows.map(i=>{
+      const ttl=i.spice||i.commodity||i.name_fa||i.name||'—';
+      const sub=[i.market_fa||i.market,i.grade_fa||i.grade].filter(Boolean).join(' · ');
+      let val='';
+      if(i.usd_ton!=null) val=`<span class="num">${fa(i.usd_ton)}</span><small>دلار / تن${i.inr_kg!=null?` · ${fa(i.inr_kg,2)} روپیه/کیلو`:''}</small>`;
+      else if(i.kg_min!=null) val=`<span class="num">${fa(i.kg_min)}–${fa(i.kg_max)}</span><small>روپیه پاکستان / کیلو${i.outlier?' · دورافتاده':''}</small>`;
+      else if(i.lkr_kg!=null) val=`<span class="num">${fa(i.lkr_kg)}</span><small>روپیه سریلانکا / کیلو</small>`;
+      else if(i.price!=null) val=`<span class="num">${fa(i.price,2)}</span><small>${esc(i.unit||'')}</small>`;
+      return `<div class="row"><span class="nm">${esc(ttl)}<small>${esc(sub)}</small></span><span class="vl">${val}</span></div>`;
+    }).join('')}</div></div>`);
+  });
+  return out.join('')||'<div class="card empty">داده جهانی در دسترس نیست</div>';
+}
+
+function viewHome(){
+  const d=S.data, ri=rateInfo();
+  if(!d||!ri) return `<div class="card empty">${S.online?'در حال دریافت قیمت‌ها…':'اتصال برقرار نشد. اینترنت را بررسی کنید و دکمه به‌روزرسانی را بزنید.'}</div>`;
+  const h=(d.history||[]).filter(x=>x.r>0), r0=h[0]?.r, c=chg(ri.rate,r0);
+  const items=fxItems(), by=Object.fromEntries(items.map(i=>[i.id,i]));
+  const warn = ri.res.spread>0.03?`<div class="warnbar">برآوردهای نرخ ${fa(ri.res.spread*100,1)}٪ با هم اختلاف دارند؛ با احتیاط استفاده کنید.</div>`:'';
+  const prio=['gold','coin','brent'].map(id=>by[id]).filter(Boolean);
+  return `
+  <section class="hero" aria-label="نرخ نهایی دلار">
+    <div class="lbl"><span>${ri.final?'نرخ نهایی بازاربان':'دلار ارزدیجیتال'}</span>${chgTag(c).replace('class="tag','style="background:rgba(255,255,255,.18);color:#fff" class="tag')}</div>
+    <div class="big"><span class="num">${fa(ri.rate)}</span><small>تومان / دلار</small></div>
+    <div class="sub"><span class="chip">دلار ${fa(ri.res.usd.avg)}</span><span class="chip">تتر ${fa(ri.res.usdt.avg)}</span>${ri.res.aed.value?`<span class="chip">از درهم ${fa(ri.res.aed.value)}</span>`:''}</div>
+    ${spark(h.slice(-48).map(x=>x.r))}
+  </section>${warn}
+  <section class="sec"><h2><span class="n">۱</span>قیمت تمام‌شده بار<small>بر اساس تنظیمات محاسبه</small></h2>${productCard('t',ri.rate)}${productCard('b',ri.rate)}</section>
+  <section class="sec"><h2><span class="n">۲</span>دلار، تتر و ارزهای همسایه<small>میانگین منابع</small></h2><div class="card list" id="fxHome">${['usd','usdt','aed','afn','pkr'].map(id=>by[id]).filter(Boolean).map(it=>fxRow(it,items.indexOf(it))).join('')||'<div class="empty">—</div>'}</div></section>
+  <section class="sec"><h2><span class="n">۳</span>طلا، سکه و نفت</h2><div class="card list" id="fxHome2">${prio.map(it=>fxRow(it,items.indexOf(it))).join('')||'<div class="empty">—</div>'}</div></section>`;
+}
+
+function viewCalc(){
+  const d=S.data, ri=rateInfo(), c=CALC[calcKey];
+  const price=d?.[PRODUCTS[calcKey].field];
+  const inp=(id,label,val,extra='')=>`<div class="fld"><label for="${id}">${label}</label><input class="inp" id="${id}" inputmode="decimal" value="${esc(val)}" ${extra}></div>`;
+  return `
+  <div class="seg" role="group" aria-label="محصول">${Object.keys(PRODUCTS).map(k=>`<button data-pk="${k}" aria-pressed="${k===calcKey}">${PRODUCTS[k].short}</button>`).join('')}</div>
+  <div id="calcOut"></div>
+  <section class="sec"><h2>مشخصات محموله</h2><div class="card form">
+    <div class="g2">${inp('f_rate','نرخ دلار (تومان)',ri?fa(ri.rate,0):'','data-f="rate"')}${inp('f_price','قیمت جهانی (دلار / تن)',price?fa(price):'','data-f="price"')}</div>
+    <div class="g2">${inp('f_tons','تن در هر کانتینر',c.tons,'data-f="tons"')}${inp('f_cnt','تعداد کانتینر',c.cnt,'data-f="cnt"')}</div>
+    <div class="cost" style="padding:0;border:0"><div class="t"><span class="nm" style="flex:1;font-weight:600">هزینه‌های مبدأ (دلاری)</span><label class="sw"><input type="checkbox" data-f="oon" ${c.oon?'checked':''} aria-label="فعال"></label></div>
+    <div class="g2">${inp('f_opct','درصد از کالا',c.opct,'data-f="opct"')}${inp('f_ofix','ثابت هر کانتینر (دلار)',c.ofix,'data-f="ofix"')}</div></div>
+  </div></section>
+  <section class="sec"><h2>هزینه‌های ورود به ایران<small>قابل ویرایش</small></h2><div class="card">${c.costs.map((x,i)=>`
+    <div class="cost ${x.on?'':'off'}" data-ci="${i}">
+      <div class="t"><input class="nm" data-c="n" value="${esc(x.n)}" aria-label="نام هزینه"><label class="sw"><input type="checkbox" data-c="on" ${x.on?'checked':''} aria-label="فعال"></label></div>
+      <div class="g2"><select class="inp" data-c="t" aria-label="نوع">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${x.t===k?'selected':''}>${v}</option>`).join('')}</select>
+      <input class="inp" data-c="v" inputmode="decimal" value="${esc(x.v)}" aria-label="مقدار"></div>
+      <div class="amt" id="amt${i}"></div></div>`).join('')}</div></section>
+  <div class="g2"><button class="btn ghost" id="resetCalc">بازنشانی به تنظیمات ربات</button><button class="btn" id="addCost">افزودن هزینه</button></div>`;
+}
+let manual={rate:null,price:null};
+function calcOut(){
+  const d=S.data, ri=rateInfo(), c=CALC[calcKey], box=$('#calcOut'); if(!box) return;
+  const rate=manual.rate??ri?.rate, price=manual.price??d?.[PRODUCTS[calcKey].field];
+  if(!(rate>0)||!(price>0)){ box.innerHTML='<div class="card empty">برای محاسبه، نرخ دلار و قیمت جهانی لازم است.</div>'; return; }
+  const m=model(c,price,rate), kgs=m.wt*1000, up=m.base?Math.max((m.total/m.base-1)*100,0):0;
+  box.innerHTML=`<section class="card result" aria-label="نتیجه محاسبه">
+    <div class="mute" style="font-size:13px">${PRODUCTS[calcKey].name} · ${fa(m.wt)} تن</div>
+    <div class="tot"><span class="num">${fa(m.perKg)}</span><small style="font-size:13px;font-weight:400;margin-inline-start:6px">تومان / کیلو</small></div>
+    <table class="pl"><tbody>
+      <tr><td>هر تن</td><td><span class="num">${fa(m.perTon)}</span> تومان</td></tr>
+      <tr><td>کل محموله</td><td><span class="num">${fa(m.total)}</span> تومان</td></tr>
+      <tr><td>قیمت مبدأ (دلار)</td><td><span class="num">${fa(m.origin)}</span></td></tr>
+      <tr><td>مبدأ به تومان</td><td><span class="num">${fa(m.base)}</span></td></tr>
+      <tr><td>افزایش نسبت به مبدأ</td><td>${fa(up,1)}٪</td></tr></tbody></table>
+    <div class="bk">${m.parts.map(p=>{const pc=m.total?p.v/m.total*100:0;return `<div style="${p.off?'opacity:.4':''}"><div class="l"><span>${esc(p.n)}</span><span><span class="num">${fa(p.v)}</span> · ${fa(pc,1)}٪</span></div><div class="bar"><i class="${p.d?'d':''}" style="width:${pc}%"></i></div></div>`;}).join('')}</div></section>`;
+  m.parts.forEach(p=>{ if(p.i!==undefined){ const el=$('#amt'+p.i); if(el) el.innerHTML=p.off?'غیرفعال':`= <b><span class="num">${fa(p.v)}</span></b> تومان · ${fa(kgs?p.v/kgs:0)} هر کیلو`; } });
+}
+
+function viewMarket(){
+  if(!S.data) return '<div class="card empty">داده‌ای نیست.</div>';
+  const items=fxItems();
+  return `<section class="sec"><h2>همه نرخ‌ها<small>برای دیدن منابع بزنید</small></h2><div class="card list" id="fxAll">${items.map((it,i)=>fxRow(it,i)).join('')}</div></section>
+  <section class="sec"><h2>قیمت مرجع جهانی ادویه</h2></section>${worldRows()}`;
+}
+
+function viewSet(){
+  return `<section class="sec"><h2>ظاهر</h2><div class="card"><div class="seg" style="box-shadow:none;background:transparent" role="group" aria-label="تم">${THEMES.map(t=>`<button data-th="${t}" aria-pressed="${t===theme}">${THEME_FA[t]}</button>`).join('')}</div></div></section>
+  <section class="sec"><h2>داده</h2><div class="card">
+    <div class="opt"><div><b>آخرین به‌روزرسانی قیمت</b><p>${S.data?.updated?ago(S.data.updated):'—'}</p></div><button class="btn ghost" id="setRefresh">به‌روزرسانی</button></div>
+    <div class="opt"><div><b>منبع داده</b><p dir="ltr" style="text-align:start">github.com/alirezahasheminezhad/Bazarban</p></div></div>
+    <div class="opt"><div><b>تنظیمات منابع</b><p>خاموش/روشن‌کردن منابع در نسخه وب انجام می‌شود و همین‌جا اعمال می‌شود.</p></div></div></div></section>
+  <section class="sec"><h2>حساب</h2><div class="card"><div class="opt"><div><b>خروج</b><p>رمز دوباره خواسته می‌شود</p></div><button class="btn ghost" id="logout">خروج</button></div></div></section>
+  <p class="mute" style="text-align:center;font-size:12px">بازاربان · نسخه اندروید ۱٫۰</p>`;
+}
+
+let tab='home';
+function render(){
+  const s=$('#status');
+  const fresh=S.data?.updated && (Date.now()-new Date(S.data.updated))<45*6e4;
+  s.innerHTML=S.data?.updated?`<span class="status"><span class="dot ${!S.online?'off':fresh?'':'stale'}"></span>${S.online?ago(S.data.updated):'آفلاین · داده ذخیره‌شده'}</span>`:'';
+  document.querySelectorAll('nav.tabs button').forEach(b=>{ if(b.dataset.tab===tab) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
+  const v={home:viewHome,calc:viewCalc,market:viewMarket,set:viewSet}[tab]();
+  $('#view').innerHTML=`<div class="view">${v}</div>`;
+  if(tab==='calc') calcOut();
+  applyTheme();
+}
+function go(t){ tab=t; manual={rate:null,price:null}; render(); scrollTo({top:0}); }
+
+/* ۸ — رویدادها */
+document.querySelector('nav.tabs').addEventListener('click',e=>{ const b=e.target.closest('button[data-tab]'); if(b) go(b.dataset.tab); });
+$('#view').addEventListener('click',e=>{
+  const t=e.target, q=s=>t.closest(s);
+  let b;
+  if(b=q('[data-go]')){ const [x,k]=b.dataset.go.split(':'); calcKey=k; go(x); return; }
+  if(b=q('button[data-fx]')){
+    const items=fxItems(), it=items[+b.dataset.fx], nxt=b.nextElementSibling, open=nxt?.classList.contains('srcs');
+    document.querySelectorAll('.srcs').forEach(n=>n.remove()); document.querySelectorAll('.row.exp').forEach(n=>{n.classList.remove('exp');n.setAttribute('aria-expanded','false');});
+    if(!open){ b.insertAdjacentHTML('afterend',fxDetail(it)); b.classList.add('exp'); b.setAttribute('aria-expanded','true'); }
+    return;
+  }
+  if(b=q('[data-pk]')){ calcKey=b.dataset.pk; manual={rate:null,price:null}; render(); return; }
+  if(b=q('[data-th]')){ setTheme(b.dataset.th); return; }
+  if(q('#setRefresh')) return load();
+  if(q('#logout')){ try{localStorage.removeItem('bazarban_auth');}catch{} document.body.classList.add('lock'); return; }
+  if(q('#resetCalc')){ CALC[calcKey]=defCalc(calcKey); saveCalc(); render(); return; }
+  if(q('#addCost')){ CALC[calcKey].costs.push({on:1,n:'هزینه جدید',t:'all',v:0}); saveCalc(); render(); return; }
+});
+function onEdit(e){
+  const el=e.target, c=CALC[calcKey];
+  if(el.dataset.f){
+    const f=el.dataset.f;
+    if(f==='oon') c.oon=el.checked?1:0;
+    else if(f==='rate') manual.rate=num(el.value)||null;
+    else if(f==='price') manual.price=num(el.value)||null;
+    else c[f]=num(el.value);
+  } else if(el.dataset.c){
+    const row=el.closest('[data-ci]'), x=c.costs[+row.dataset.ci], k=el.dataset.c;
+    if(k==='on'){ x.on=el.checked?1:0; row.classList.toggle('off',!x.on); }
+    else if(k==='v') x.v=num(el.value); else x[k]=el.value;
+  } else return;
+  saveCalc(); calcOut();
+}
+$('#view').addEventListener('input',onEdit);
+$('#view').addEventListener('change',onEdit);
+addEventListener('scroll',()=>$('.appbar').classList.toggle('scrolled',scrollY>4),{passive:true});
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) load(); });
+setInterval(load,5*60*1000);
+
+render(); load();
+if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>

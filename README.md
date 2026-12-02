@@ -6,6 +6,12 @@
 - داده زنده: شاخه [`data`](https://github.com/alirezahasheminezhad/Bazarban/tree/data) (فایل `data.json`)
 - تتر لایو: Cloudflare Worker روی کانال [@tetherpriceFa](https://t.me/tetherpriceFa)
 
+## نسخه اندروید
+
+- **اپ وب نصب‌شدنی (PWA):** <https://alirezahasheminezhad.github.io/Bazarban/app/> را در Chrome گوشی باز کنید و «افزودن به صفحه اصلی» بزنید.
+- **APK:** از Releases، فایل `Bazarban.apk` در نسخه [`android-latest`](https://github.com/alirezahasheminezhad/Bazarban/releases/tag/android-latest) (با هر تغییر در `app/` خودکار ساخته می‌شود؛ workflow: `android.yml`، با Capacitor).
+- کد اپ: پوشه `app/` (تک‌صفحه، فونت وزیرمتن داخل برنامه، تم لایت/دارک/خودکار). همان رمز و همان منابع داده نسخه وب را استفاده می‌کند.
+
 ## چطور کار می‌کند
 
 ```

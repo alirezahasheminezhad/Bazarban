@@ -1,0 +1,48 @@
+name: android-apk
+# APK اندروید (Capacitor) را از پوشه‌ی app/ می‌سازد و در Release غلتان android-latest می‌گذارد.
+# shortcut: APK با کلید debug امضا می‌شود (برای نصب مستقیم کافی است)؛ برای Play Store باید keystore واقعی در Secrets گذاشت.
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "assets/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Build Android project
+        run: |
+          mkdir -p /tmp/cap && cd /tmp/cap
+          cp -r "$GITHUB_WORKSPACE/app" ./app
+          cp -r "$GITHUB_WORKSPACE/assets" ./assets
+          rm -f app/sw.js   # داخل APK سرویس‌ورکر لازم نیست؛ فایل‌ها داخل برنامه‌اند
+          sed -i "/serviceWorker/d" app/index.html
+          npm init -y >/dev/null
+          npm i @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/assets@3
+          cat > capacitor.config.json <<'EOF'
+          { "appId": "ir.bazarban.app", "appName": "بازاربان", "webDir": "app",
+            "android": { "backgroundColor": "#14214f" } }
+          EOF
+          npx cap add android
+          npx capacitor-assets generate --android --iconBackgroundColor '#14214f' --iconBackgroundColorDark '#14214f'
+          npx cap sync android
+          cd android && ./gradlew assembleDebug --no-daemon
+      - name: Publish APK to Releases (rolling android-latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp /tmp/cap/android/app/build/outputs/apk/debug/app-debug.apk Bazarban.apk
+          gh release view android-latest >/dev/null 2>&1 || \
+            gh release create android-latest --title "نسخه اندروید (همیشه آخرین)" \
+              --notes "APK اندروید بازاربان؛ با هر تغییر در پوشه app خودکار ساخته می‌شود. دانلود کنید و نصب کنید (اجازه‌ی نصب از منبع ناشناس لازم است)." \
+              --target "$GITHUB_SHA"
+          gh release upload android-latest Bazarban.apk --clobber
