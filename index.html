@@ -111,7 +111,7 @@ body.lock #lock{display:grid}
 .fxi h4{font-size:14px;font-weight:600;display:flex;justify-content:space-between;gap:8px;align-items:center}
 .fxi .big{font-size:22px}
 .fxs{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--mute);direction:rtl}
-.fxs.bad{opacity:.55}
+.fxs.bad{color:#d92d3f;font-weight:600}
 .src summary{cursor:pointer;font-weight:600;padding:8px 0}
 .srcg{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;margin:8px 0 14px}
 .srci{background:var(--card);border-radius:20px;padding:14px;display:grid;gap:4px;align-content:start;font-size:12px}
@@ -825,23 +825,21 @@ const WORLD = {ipc:'IPC · فلفل', spices_board:'Spices Board هند · رو�
 const itemId = i => [i.source,i.name,i.spice,i.commodity,i.market,i.grade].filter(Boolean).join(' · ');
 const itemLabel = i => [i.source,i.name_fa||i.name,i.spice||i.commodity,i.market_fa||i.market,i.grade_fa||i.grade].filter(Boolean).join(' · ');
 
-// همان aggregate در fx_prices.py: میانگین منابع + درصد منابعی که تا ۲٪ هم‌نظرند
-function aggregate(src, tol=0.02, digits=0){
-  const v = src.map(x=>x.v), n = v.length;
-  const best = v.map(a=>v.filter(w=>Math.abs(w/a-1)<=tol)).reduce((x,y)=>y.length>x.length?y:x);
-  const s = [...best].sort((a,b)=>a-b), med = (s[(s.length-1)>>1]+s[s.length>>1])/2;
-  const sources = src.map(x=>({...x, ok: n===1 || best.length===1 || Math.abs(x.v/med-1)<=tol}));
-  return {
-    avg: +(v.reduce((a,b)=>a+b,0)/n).toFixed(digits),
-    conf: n===1 ? null : Math.round(100*(best.length===1 ? 1 : best.length)/n),
-    n, k: sources.filter(x=>x.ok).length, sources
-  };
+// همان aggregate در fx_prices.py: منابع دورتر از ۵٪ از میانه قرمز می‌شوند و در میانگین نمی‌آیند
+function aggregate(src, tol=OUTLIER, digits=0){
+  const n = src.length, q = src.map(x=>x.v).sort((a,b)=>a-b), med = (q[(n-1)>>1]+q[n>>1])/2;
+  let sources = src.map(x=>({...x, ok: n===1 || Math.abs(x.v/med-1)<=tol}));
+  if(!sources.some(x=>x.ok)) sources = sources.map(x=>({...x, ok:true}));
+  const kept = sources.filter(x=>x.ok);
+  return {avg: +(kept.reduce((a,x)=>a+x.v,0)/kept.length).toFixed(digits), conf: n===1 ? null : Math.round(100*kept.length/n), n, k: kept.length, sources};
 }
+/* علامت ok برای ردیف‌های خام (درهم و بیت‌کوین): همان قاعده‌ی aggregate */
+const markOk = rows => { const a = aggregate((rows||[]).filter(x=>x.v>0), OUTLIER, 0), bad = new Set(a.sources.filter(x=>!x.ok).map(x=>x.s)); return (rows||[]).map(x=>({...x, ok: !bad.has(x.s)})); };
 
 const fxOn = it => {
   const src = it.sources.filter(x=>!off.has(`fx|${it.id}|${x.s}`));
   if(src.length===it.sources.length) return [it];
-  return src.length ? [{...it, ...aggregate(src, 0.02, it.unit?2:0)}] : [];
+  return src.length ? [{...it, ...aggregate(src, OUTLIER, it.unit?2:0)}] : [];
 };
 
 /*FXCALC آینه‌ی fx_rate.py؛ test_fx_parity.mjs برابری آن‌ها را بررسی می‌کند */
@@ -855,22 +853,19 @@ function fxSettings(raw){
   if(typeof f==='number' && f>=3 && f<=4.5) s.aed_factor = f;
   return s;
 }
+const trimOut = v => { if(v.length<2) return v; const q=[...v].sort((a,b)=>a-b), m=(q[(q.length-1)>>1]+q[q.length>>1])/2; const k=v.filter(x=>Math.abs(x/m-1)<=OUTLIER); return k.length?k:v; };
 function computeRate(fx, offSet, s){
   const mean = v => v.length ? v.reduce((a,b)=>a+b,0)/v.length : null;
   const live = (group, rows) => {
     const seen = new Map();
     (rows||[]).forEach(x=>{ if(!offSet.has(`fx|${group}|${x.s}`) && x.v>0 && !seen.has(x.s)) seen.set(x.s,x.v); });
-    return [...seen.values()];
+    return trimOut([...seen.values()]);
   };
   const items = Object.fromEntries((fx?.items||[]).map(i=>[i.id,i.sources]));
   const aed = s.aed ? live('aed',items.aed) : [], aa = mean(aed);
   const out = {aed:{avg:aa, n:aed.length, factor:s.aed_factor, value:aa ? aa*s.aed_factor : null}};
   const irt = s.btc ? live('btc_irt',fx?.btc?.toman) : [];
-  let usd = s.btc ? live('btc_usd',fx?.btc?.usd) : [];
-  if(usd.length){
-    const q = [...usd].sort((a,b)=>a-b), med = (q[(q.length-1)>>1]+q[q.length>>1])/2;
-    usd = usd.filter(p=>Math.abs(p/med-1)<=0.02);
-  }
+  const usd = s.btc ? live('btc_usd',fx?.btc?.usd) : [];
   const ia = mean(irt), ua = mean(usd);
   out.btc = {irt_avg:ia, usd_avg:ua, n_irt:irt.length, n_usd:usd.length, value:ia&&ua ? ia/ua : null};
   ['usd','usdt'].forEach(c=>{
@@ -975,7 +970,7 @@ function renderFx(fx){
   const time = fx.updated ? new Date(fx.updated).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'}) : '';
   const row = (v,label,cls='') => `<div class="fxs${cls}"><span>${v}</span><span>${label}</span></div>`;
   const srcRow = (group,x,d=0) => { const isOff = off.has(`fx|${group}|${x.s}`);
-    return row(fa(x.v,d)+(isOff?' · خاموش':''), `<span dir="ltr">${esc(x.s)}</span>`, isOff||x.ok===false?' bad':''); };
+    return row(fa(x.v,d)+(isOff?' · خاموش':''), `<span dir="ltr">${esc(x.s)}${x.ok===false&&!isOff?' · بیش از ۵٪ دور؛ حذف شد':''}</span>`, isOff||x.ok===false?' bad':''); };
   const card = (title,tag,value,unit,rows) => `<div class="fxi"><h4><span>${title}</span><span class="tag">${tag}</span></h4><div class="big">${value}<small>${unit}</small></div>${rows}</div>`;
   const sum = [['میانگین نهایی دلار',res.usd.on,res.usd.avg,fa(res.usd.n)+' مقدار'],['میانگین نهایی تتر',res.usdt.on,res.usdt.avg,fa(res.usdt.n)+' مقدار'],
     ['نرخ نهایی بازاربان',true,res.rate,fa(res.usd.n+res.usdt.n)+' مقدار در دو میانگین']];
@@ -996,12 +991,12 @@ function renderFx(fx){
   }).join('');
   const a = res.aed, b = res.btc, est = [];
   if(fxSet.aed) est.push(card(METHODS.aed, fa(a.n)+' منبع', a.value?fa(a.value):'—', 'تومان',
-    (fx.items.find(i=>i.id==='aed')?.sources||[]).map(x=>srcRow('aed',x)).join('')
+    markOk((fx.items.find(i=>i.id==='aed')?.sources||[])).map(x=>srcRow('aed',x)).join('')
     + row(a.avg?fa(a.avg):'—','<b>میانگین درهم</b>')
     + row(a.value?`${fa(a.avg)} × ${fa(a.factor,4)} = ${fa(a.value)}`:'—','فرمول')));
   if(fxSet.btc) est.push(card(METHODS.btc, fa(b.n_irt)+' داخلی · '+fa(b.n_usd)+' جهانی', b.value?fa(b.value):'—', 'تومان',
-    row('','<b>قیمت تومانی بیت‌کوین</b>') + (fx.btc?.toman||[]).map(x=>srcRow('btc_irt',x)).join('') + row(b.irt_avg?fa(b.irt_avg):'—','<b>میانگین تومانی</b>')
-    + row('','<b>قیمت دلاری بیت‌کوین</b>') + (fx.btc?.usd||[]).map(x=>srcRow('btc_usd',x)).join('') + row(b.usd_avg?fa(b.usd_avg):'—','<b>میانگین دلاری</b>')
+    row('','<b>قیمت تومانی بیت‌کوین</b>') + markOk(fx.btc?.toman).map(x=>srcRow('btc_irt',x)).join('') + row(b.irt_avg?fa(b.irt_avg):'—','<b>میانگین تومانی</b>')
+    + row('','<b>قیمت دلاری بیت‌کوین</b>') + markOk(fx.btc?.usd).map(x=>srcRow('btc_usd',x)).join('') + row(b.usd_avg?fa(b.usd_avg):'—','<b>میانگین دلاری</b>')
     + row(b.value?`${fa(b.irt_avg)} ÷ ${fa(b.usd_avg)} = ${fa(b.value)}`:'—','فرمول')));
   $('estList').innerHTML = est.join('');
   $('est').hidden = !(fxSet.show_site && est.length);

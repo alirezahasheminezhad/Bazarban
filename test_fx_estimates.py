@@ -93,6 +93,11 @@ assert [q["v"] for q in raw["toman"]] == [29_400_000_000] * 2
 assert fx_prices._btc_nobitex({"stats": {"btc-rls": {"latest": "29400000000"}}}) == 29400000000
 assert fx_prices._btc_exir({"btc-irt": {"last": 2940000000}}) == 2940000000
 assert fx_prices._btc_bitpin([{"symbol": "BTC_IRT", "price": "2940000000"}]) == 2940000000
+# every group: a source >5% from the median is red (ok False) and not averaged
+ag = fx_prices.aggregate([("a", 100), ("b", 102), ("c", 104), ("d", 120)])
+assert [x["ok"] for x in ag["sources"]] == [True, True, True, False] and ag["avg"] == 102 and ag["k"] == 3 and ag["conf"] == 75
+assert fx_prices.aggregate([("a", 100), ("b", 200)])["avg"] == 150, "two far-apart values: keep both rather than none"
+assert fx_prices.aggregate([("a", 100)])["conf"] is None
 print("ok")
 # owner's layout: dollar, tether, the two calculations, then the other currencies; each average after its sources
 m = notify.plain(notify.build_fx_message(data, cfg))

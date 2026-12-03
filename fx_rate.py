@@ -15,7 +15,6 @@ DEFAULTS = {
     "show_site": True, "show_bot": True, "use_final": True, "aed_factor": 3.6725,
 }
 METHODS = {"aed": "دلار تقریبی از درهم", "btc": "دلار تقریبی از بیت‌کوین"}
-BTC_USD_TOL = 0.02  # a global BTC quote further than this from the median is dropped
 OUTLIER = 0.05  # an estimate further than this from the median of the four is left out of the final rate
 SPREAD_WARN = 0.03  # shortcut: one fixed limit (usual dollar/tether gap is ~0.6%), tune if the warning is noisy
 
@@ -46,6 +45,14 @@ def _mean(v: list[float]) -> float | None:
     return statistics.mean(v) if v else None
 
 
+def trim(v: list[float]) -> list[float]:
+    """Drop quotes further than OUTLIER from the group's median (same rule as fx_prices.aggregate)."""
+    if len(v) < 2:
+        return v
+    med = statistics.median(v)
+    return [x for x in v if abs(x / med - 1) <= OUTLIER] or v
+
+
 def compute(fx: dict | None, cfg: dict) -> dict:
     """fx = data["fx"]. Full precision; round only when displaying."""
     s, off = settings(cfg), set(cfg.get("off") or [])
@@ -56,7 +63,7 @@ def compute(fx: dict | None, cfg: dict) -> dict:
         for x in rows or []:  # one value per source id: never count a source twice
             if f"fx|{group}|{x['s']}" not in off and x["v"] > 0:
                 seen.setdefault(x["s"], x["v"])
-        return list(seen.values())
+        return trim(list(seen.values()))
 
     items = {i["id"]: i.get("sources") for i in fx.get("items", [])}
     aed = live("aed", items.get("aed")) if s["aed"] else []
@@ -66,9 +73,6 @@ def compute(fx: dict | None, cfg: dict) -> dict:
     btc = fx.get("btc") or {}
     irt = live("btc_irt", btc.get("toman")) if s["btc"] else []
     usd = live("btc_usd", btc.get("usd")) if s["btc"] else []
-    if usd:
-        med = statistics.median(usd)
-        usd = [p for p in usd if abs(p / med - 1) <= BTC_USD_TOL]
     ia, ua = _mean(irt), _mean(usd)
     out["btc"] = {"irt_avg": ia, "usd_avg": ua, "n_irt": len(irt), "n_usd": len(usd),
                   "value": ia / ua if ia and ua else None}

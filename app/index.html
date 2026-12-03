@@ -293,14 +293,14 @@ $('#btnRefresh').onclick = load;
 
 /* ۵ — منطق ارز: آینه‌ی index.html (FXCALC) */
 const METHODS={aed:1,btc:1};
+const trimOut=v=>{ if(v.length<2) return v; const q=[...v].sort((a,b)=>a-b), m=(q[(q.length-1)>>1]+q[q.length>>1])/2, k=v.filter(x=>Math.abs(x/m-1)<=0.05); return k.length?k:v; };
 function computeRate(fx,off,s){
-  const live=(g,rows)=>{ const seen=new Map(); (rows||[]).forEach(x=>{ if(!off.has(`fx|${g}|${x.s}`) && x.v>0 && !seen.has(x.s)) seen.set(x.s,x.v); }); return [...seen.values()]; };
+  const live=(g,rows)=>{ const seen=new Map(); (rows||[]).forEach(x=>{ if(!off.has(`fx|${g}|${x.s}`) && x.v>0 && !seen.has(x.s)) seen.set(x.s,x.v); }); return trimOut([...seen.values()]); };
   const items=Object.fromEntries((fx?.items||[]).map(i=>[i.id,i.sources]));
   const aed=s.aed?live('aed',items.aed):[], aa=mean(aed);
   const out={aed:{avg:aa,n:aed.length,value:aa?aa*s.aed_factor:null}};
   const irt=s.btc?live('btc_irt',fx?.btc?.toman):[];
-  let usd=s.btc?live('btc_usd',fx?.btc?.usd):[];
-  if(usd.length){ const q=[...usd].sort((a,b)=>a-b), med=(q[(q.length-1)>>1]+q[q.length>>1])/2; usd=usd.filter(p=>Math.abs(p/med-1)<=0.02); }
+  const usd=s.btc?live('btc_usd',fx?.btc?.usd):[];
   const ia=mean(irt), ua=mean(usd);
   out.btc={value:ia&&ua?ia/ua:null,irt:ia,usd:ua};
   ['usd','usdt'].forEach(c=>{
@@ -319,17 +319,17 @@ function computeRate(fx,off,s){
   out.rate=mean(kept);
   return out;
 }
-function aggregate(src,tol=.02,digits=0){
-  const v=src.map(x=>x.v), n=v.length;
-  const best=v.map(a=>v.filter(w=>Math.abs(w/a-1)<=tol)).reduce((x,y)=>y.length>x.length?y:x);
-  const s=[...best].sort((a,b)=>a-b), med=(s[(s.length-1)>>1]+s[s.length>>1])/2;
-  const sources=src.map(x=>({...x,ok:n===1||best.length===1||Math.abs(x.v/med-1)<=tol}));
-  return {avg:+(v.reduce((a,b)=>a+b,0)/n).toFixed(digits),conf:n===1?null:Math.round(100*(best.length===1?1:best.length)/n),n,k:sources.filter(x=>x.ok).length,sources};
+function aggregate(src,tol=.05,digits=0){
+  const n=src.length, q=src.map(x=>x.v).sort((a,b)=>a-b), med=(q[(n-1)>>1]+q[n>>1])/2;
+  let sources=src.map(x=>({...x,ok:n===1||Math.abs(x.v/med-1)<=tol}));
+  if(!sources.some(x=>x.ok)) sources=sources.map(x=>({...x,ok:true}));
+  const kept=sources.filter(x=>x.ok);
+  return {avg:+(kept.reduce((a,x)=>a+x.v,0)/kept.length).toFixed(digits),conf:n===1?null:Math.round(100*kept.length/n),n,k:kept.length,sources};
 }
 const fxItems = () => (S.data?.fx?.items||[]).flatMap(it=>{
   const src=it.sources.filter(x=>!S.off.has(`fx|${it.id}|${x.s}`));
   if(src.length===it.sources.length) return [it];
-  return src.length?[{...it,...aggregate(src,.02,it.unit?2:0)}]:[];
+  return src.length?[{...it,...aggregate(src,.05,it.unit?2:0)}]:[];
 });
 function rateInfo(){
   const d=S.data; if(!d) return null;

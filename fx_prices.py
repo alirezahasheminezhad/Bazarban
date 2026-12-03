@@ -31,7 +31,7 @@ from fetch_prices import HEADERS, digits_to_ascii, render_html
 OUTPUT = Path("data.json")
 FX_HISTORY = Path("fx_history.json")
 FX_HISTORY_DAYS = 30  # shortcut: one JSON file; move to monthly files or a database for longer comparisons
-TOL = 0.02  # sources within 2% of each other "agree"
+TOL = 0.05  # a source further than this from the median of its group is shown red and left out of the average
 FAIL_ALERT = 8  # consecutive misses (runs are 15 min apart, so ~2 h) of a source that used to work before the group is told
 RENDER_BUDGET_S = 180  # total time allowed for slow browser fallbacks
 
@@ -106,17 +106,15 @@ def find_price(text: str, kw: str, lo: float, hi: float, divisors=(1, 10)) -> fl
 
 
 def aggregate(vals: list[tuple[str, float]], tol: float = TOL, digits: int | None = None) -> dict:
-    """vals: [(source, price)]; digits=None rounds to whole numbers. Average of all sources; confidence % = share of sources agreeing within tol."""
+    """vals: [(source, price)]; digits=None rounds to whole numbers. Average of the sources within tol of the group's median;
+    the others get ok=False (shown red, not averaged). Confidence % = share of sources kept."""
     n = len(vals)
-    best = max(([w for _, w in vals if abs(w / v - 1) <= tol] for _, v in vals), key=len)  # largest agreeing group
-    if n == 1:
-        conf, ok = None, [True]
-    elif len(best) == 1:  # nobody agrees
-        conf, ok = round(100 / n), [True] * n
-    else:
-        med = statistics.median(best)
-        conf, ok = round(100 * len(best) / n), [abs(w / med - 1) <= tol for _, w in vals]
-    return {"avg": round(statistics.mean(w for _, w in vals), digits), "conf": conf, "n": n, "k": sum(ok),
+    med = statistics.median(w for _, w in vals)
+    ok = [n == 1 or abs(w / med - 1) <= tol for _, w in vals]
+    if not any(ok):  # only two far-apart values: better their mean than nothing
+        ok = [True] * n
+    conf = None if n == 1 else round(100 * sum(ok) / n)
+    return {"avg": round(statistics.mean(w for (_, w), o in zip(vals, ok) if o), digits), "conf": conf, "n": n, "k": sum(ok),
             "sources": [{"s": s, "v": round(w, digits), "ok": o} for (s, w), o in zip(vals, ok)]}
 
 
