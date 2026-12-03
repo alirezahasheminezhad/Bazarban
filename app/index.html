@@ -301,14 +301,16 @@ function computeRate(fx,off,s){
   let usd=s.btc?live('btc_usd',fx?.btc?.usd):[];
   if(usd.length){ const q=[...usd].sort((a,b)=>a-b), med=(q[(q.length-1)>>1]+q[q.length>>1])/2; usd=usd.filter(p=>Math.abs(p/med-1)<=0.02); }
   const ia=mean(irt), ua=mean(usd);
-  out.btc={value:ia&&ua?ia/ua:null};
+  out.btc={value:ia&&ua?ia/ua:null,irt:ia,usd:ua};
   ['usd','usdt'].forEach(c=>{
     const direct=s[c]?live(c,items[c]):[];
     const extra=Object.keys(METHODS).filter(m=>s[c]&&s[`${m}_in_${c}`]&&out[m].value).map(m=>out[m].value);
     const vals=[...direct,...extra];
     out[c]={avg:mean(vals),n:vals.length};
   });
-  const est=[mean(s.usd?live('usd',items.usd):[]),mean(s.usdt?live('usdt',items.usdt):[]),out.aed.value,out.btc.value].filter(Boolean);
+  out.four=[mean(s.usd?live('usd',items.usd):[]),mean(s.usdt?live('usdt',items.usdt):[]),out.aed.value,out.btc.value];
+  out.avg4=mean(out.four.filter(Boolean));
+  const est=out.four.filter(Boolean);
   out.spread=est.length>1?Math.max(...est)/Math.min(...est)-1:null;
   out.rate=mean(['usd','usdt'].map(c=>out[c].avg).filter(Boolean));
   return out;
@@ -424,6 +426,11 @@ function worldRows(){
   return out.join('')||'<div class="card empty">داده جهانی در دسترس نیست</div>';
 }
 
+function fourRows(r){
+  const rw=(n,v,u='تومان',b)=>`<div class="row"><span class="nm">${b?'<b>'+n+'</b>':n}</span><span class="vl"><span class="num">${v?fa(v,u==='تومان'?0:0):'—'}</span><small>${u}</small></span></div>`;
+  return ['دلار (مستقیم)','تتر (مستقیم)','دلار از درهم','دلار از بیت‌کوین'].map((n,i)=>rw(n,r.four[i])).join('')+rw('میانگین ۴ تایی',r.avg4,'تومان',1)
+    +rw('بیت‌کوین به تومان',r.btc.irt)+rw('بیت‌کوین به دلار (جهانی)',r.btc.usd,'دلار');
+}
 function viewHome(){
   const d=S.data, ri=rateInfo();
   if(!d||!ri) return `<div class="card empty">${S.online?'در حال دریافت قیمت‌ها…':'اتصال برقرار نشد. اینترنت را بررسی کنید و دکمه به‌روزرسانی را بزنید.'}</div>`;
@@ -440,7 +447,8 @@ function viewHome(){
   </section>${warn}
   <section class="sec"><h2><span class="n">۱</span>قیمت تمام‌شده بار<small>بر اساس تنظیمات محاسبه</small></h2>${productCard('t',ri.rate)}${productCard('b',ri.rate)}</section>
   <section class="sec"><h2><span class="n">۲</span>دلار، تتر و ارزهای همسایه<small>میانگین منابع</small></h2><div class="card list" id="fxHome">${['usd','usdt','aed','afn','pkr'].map(id=>by[id]).filter(Boolean).map(it=>fxRow(it,items.indexOf(it))).join('')||'<div class="empty">—</div>'}</div></section>
-  <section class="sec"><h2><span class="n">۳</span>طلا، سکه و نفت</h2><div class="card list" id="fxHome2">${prio.map(it=>fxRow(it,items.indexOf(it))).join('')||'<div class="empty">—</div>'}</div></section>`;
+  <section class="sec"><h2><span class="n">۳</span>۴ دلار بازاربان<small>میانگین ۴ برآورد</small></h2><div class="card list">${fourRows(ri.res)}</div></section>
+  <section class="sec"><h2><span class="n">۴</span>طلا، سکه و نفت</h2><div class="card list" id="fxHome2">${prio.map(it=>fxRow(it,items.indexOf(it))).join('')||'<div class="empty">—</div>'}</div></section>`;
 }
 
 function viewCalc(){

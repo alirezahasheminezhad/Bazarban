@@ -4,6 +4,8 @@ Per day it also keeps every source's own open/close/low/high/mean ("src"), so th
 Run after fetch_prices.py / fx_prices.py; reads data.json, updates price_history.json."""
 import json
 import sys
+
+import fx_rate
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -71,6 +73,12 @@ def sample(data: dict) -> dict:
             s[m] = round(mean(list(v.values())), 4)
     for m, w in world(data).items():
         s[m] = w["v"]
+    res = fx_rate.compute(data.get("fx"), fx_rate.load_config()[0])
+    four = {"est_usd": res["usd"]["direct_avg"], "est_usdt": res["usdt"]["direct_avg"], "est_aed": res["aed"]["value"], "est_btc": res["btc"]["value"]}
+    four = {k: round(v, 2) for k, v in four.items() if v}
+    s.update(four)
+    if four:
+        s["est_avg"] = round(mean(list(four.values())), 2)  # the plain mean of the four dollar estimates
     return s
 
 
@@ -84,12 +92,15 @@ def bump(box: dict, key: str, v: float, lo: float | None = None, hi: float | Non
         r["s"], r["n"] = round(r["s"] + v, 4), r["n"] + 1
 
 
-def bump_hour(box: dict, v: float) -> None:
-    """[first, floor, ceiling, last, sum, count] for one source inside one hour."""
+def bump_hour(box: dict, v: float, mm: int) -> None:
+    """[first, floor, ceiling, last, sum, count, [[minute, value], ...]] for one source inside one hour."""
     if not box:
-        box.extend([v, v, v, v, v, 1])
+        box.extend([v, v, v, v, v, 1, [[mm, v]]])
     else:
         box[1], box[2], box[3], box[4], box[5] = min(box[1], v), max(box[2], v), v, round(box[4] + v, 4), box[5] + 1
+        if len(box) < 7:
+            box.append([])  # archive written before run minutes were kept
+        box[6].append([mm, v])
 
 
 def add(hist: dict, t: datetime, s: dict, srcs: dict | None = None, wd: dict | None = None) -> None:
@@ -106,9 +117,11 @@ def add(hist: dict, t: datetime, s: dict, srcs: dict | None = None, wd: dict | N
             bump(day.setdefault("src", {}).setdefault(m, {}), name, v)
     hour = hist["hours"].setdefault(loc.strftime("%Y-%m-%dT%H"), {})
     hour.update(s)  # last sample of the hour wins
+    for m, v in s.items():  # every run's own value and minute (when the inquiry was made)
+        hour.setdefault("_p", {}).setdefault(m, []).append([loc.minute, v])
     for m, per in (srcs or {}).items():
         for name, v in per.items():
-            bump_hour(hour.setdefault("_s", {}).setdefault(m, {}).setdefault(name, []), v)
+            bump_hour(hour.setdefault("_s", {}).setdefault(m, {}).setdefault(name, []), v, loc.minute)
     hist["last_t"] = t.isoformat()
 
 
@@ -132,6 +145,7 @@ def update(hist: dict, data: dict) -> bool:
         del hist["hours"][k]
     for k in sorted(hist["hours"])[:-HOURS_SRC_KEPT]:
         hist["hours"][k].pop("_s", None)
+        hist["hours"][k].pop("_p", None)
     return True
 
 

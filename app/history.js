@@ -3,7 +3,7 @@
 (() => {
 const SRC = 'https://raw.githubusercontent.com/alirezahasheminezhad/Bazarban/data/price_history.json';
 const METRICS = [
-  ['rate', 'دلار نهایی', 'تومان'], ['usd', 'دلار', 'تومان'], ['usdt', 'تتر', 'تومان'], ['gold', 'طلا', 'تومان'],
+  ['rate', 'دلار نهایی', 'تومان'], ['est_avg', 'میانگین ۴ دلار', 'تومان'], ['est_usd', 'دلار مستقیم', 'تومان'], ['est_usdt', 'تتر مستقیم', 'تومان'], ['est_aed', 'دلار از درهم', 'تومان'], ['est_btc', 'دلار از بیت‌کوین', 'تومان'], ['usd', 'دلار', 'تومان'], ['usdt', 'تتر', 'تومان'], ['gold', 'طلا', 'تومان'],
   ['coin', 'سکه', 'تومان'], ['btc_irt', 'بیت‌کوین (تومان)', 'تومان'], ['btc_usd', 'بیت‌کوین (دلار)', 'دلار'], ['aed', 'درهم', 'تومان'], ['afn', 'افغانی', 'تومان'], ['pkr', 'روپیه پاکستان', 'تومان'],
   ['brent', 'نفت برنت', 'دلار'], ['turmeric', 'زردچوبه مبدأ', 'دلار / تن'], ['pepper', 'فلفل سیاه مبدأ', 'دلار / تن']];
 const RANGES = [['h', 'ساعتی (۷ روز)'], ['7', '۷ روز'], ['30', '۳۰ روز'], ['all', 'همه']];
@@ -59,19 +59,20 @@ const css = `
 .hx-tb td.nm{direction:ltr;text-align:start}
 .hx-tb tr.sum td{font-weight:700;background:var(--surface2,var(--card,#f5f8fc));border-bottom:1px solid var(--line)}
 .hx-up{color:var(--up,#087a4f)}.hx-dn{color:var(--down,#c8243f)}
+.hx-runs{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;color:var(--mute);padding:4px 0}.hx-runs .rt,.hx-tb td.rn .rt{white-space:nowrap}.hx-tb td.rn{font-size:11px;color:var(--mute);min-width:180px}
 .hx-note,.hx-empty{font-size:12px;color:var(--mute);text-align:center;padding:6px}
 .hx-empty{padding:22px}
 `;
 
 // ساعتی: [اولین، کف، سقف، آخرین، جمع، تعداد] — روزانه: شیء با همان کلیدها (o, lo, hi, c, s, n)
-const norm = v => Array.isArray(v) ? { o: v[0], lo: v[1], hi: v[2], c: v[3], s: v[4], n: v[5] } : v;
+const norm = v => Array.isArray(v) ? { o: v[0], lo: v[1], hi: v[2], c: v[3], s: v[4], n: v[5], pts: v[6] } : v;
 const normAll = box => box && Object.fromEntries(Object.entries(box).map(([k, v]) => [k, norm(v)]));
 const isWorld = m => m.startsWith('w|');
 const info = (h, m) => { const x = METRICS.find(y => y[0] === m); return x ? { name: x[1], unit: x[2] } : { name: h?.meta?.[m]?.t || m, unit: h?.meta?.[m]?.u || '' }; };
 function points(h, m, range) {
   if (range === 'h') return Object.keys(h.hours || {}).sort().filter(k => h.hours[k][m] != null).map(k => {
     const src = normAll(h.hours[k]._s?.[m]), rs = src ? Object.values(src) : [];
-    return { k, v: h.hours[k][m], src, lo: rs.length ? Math.min(...rs.map(r => r.lo)) : undefined, hi: rs.length ? Math.max(...rs.map(r => r.hi)) : undefined };
+    return { k, v: h.hours[k][m], src, pts: h.hours[k]._p?.[m], lo: rs.length ? Math.min(...rs.map(r => r.lo)) : undefined, hi: rs.length ? Math.max(...rs.map(r => r.hi)) : undefined };
   });
   let ks = Object.keys(h.days || {}).sort().filter(k => h.days[k][m]);
   if (range !== 'all') ks = ks.slice(-Number(range));
@@ -94,26 +95,29 @@ function chart(p, d) {
     ${t(L, H - 5, F_NUM.format(dateOf(p[0].k)), 'start')}${t(W - R, H - 5, F_NUM.format(dateOf(p[p.length - 1].k)), 'end')}</svg>`;
 }
 
+const clock = (k, mm) => `${fa(+k.slice(11))}:${fa(mm).padStart(2, '۰')}`;
+const runs = (k, pts, d) => (pts || []).map(([mm, v]) => `<span class="rt">${clock(k, mm)} ← ${fa(v, d)}</span>`).join('');
 function detail(x, d) {
-  const names = Object.keys(x.src || {}); if (!names.length) return '';
+  const names = Object.keys(x.src || {});
+  if (!names.length) return x.pts ? `<div class="hx-det" hidden><div class="t">ساعت دقیق هر استعلام</div><div class="hx-runs">${runs(x.k, x.pts, d)}</div></div>` : '';
   const rows = names.map(nm => ({ ...x.src[nm], nm, a: x.src[nm].s / x.src[nm].n })).sort((a, b) => a.a - b.a);
   const lo = Math.min(...rows.map(r => r.lo)), hi = Math.max(...rows.map(r => r.hi));
   const gap = rows.length > 1 ? (rows[rows.length - 1].a / rows[0].a - 1) * 100 : null;
   return `<div class="hx-det" hidden><div class="t">${fa(rows.length)} منبع · کف مطلق ${fa(lo, d)} · سقف مطلق ${fa(hi, d)}${gap == null ? '' : ` · اختلاف میانگین منابع ${fa(gap, 2)}٪`}</div>
     ${rows.map(r => `<div class="hx-sr"><span class="nm">${r.nm}</span><b>${fa(r.a, d)}</b>
-      <span class="s"><span>کف ${fa(r.lo, d)}</span><span>سقف ${fa(r.hi, d)}</span><span>اولین ${fa(r.o, d)}</span><span>آخرین ${fa(r.c, d)}</span><span>${fa(r.n)} نمونه</span></span></div>`).join('')}</div>`;
+      <span class="s"><span>کف ${fa(r.lo, d)}</span><span>سقف ${fa(r.hi, d)}</span><span>اولین ${fa(r.o, d)}</span><span>آخرین ${fa(r.c, d)}</span><span>${fa(r.n)} نمونه</span></span>${r.pts ? `<div class="hx-runs">${runs(x.k, r.pts, d)}</div>` : ''}</div>`).join('')}${x.pts ? `<div class="t">میانگین در هر استعلام</div><div class="hx-runs">${runs(x.k, x.pts, d)}</div>` : ''}</div>`;
 }
 /* جدول بلند: برای هر روز (یا ساعت) یک ردیف «میانگین همه منابع» و زیرش یک ردیف برای هر منبع */
 function table(p, range, d) {
   const hr = range === 'h', f = v => fa(v, d);
   const body = [...p].reverse().map(x => {
     const day = F_NUM.format(dateOf(x.k)) + (hr ? ` ${fa(+x.k.slice(11))}:۰۰` : '');
-    const sum = `<tr class="sum"><td>${day}</td><td class="nm">میانگین همه منابع</td><td>${f(x.v)}</td><td>${f(x.lo ?? x.v)}</td><td>${f(x.hi ?? x.v)}</td><td>${f(x.o ?? x.v)}</td><td>${f(x.c ?? x.v)}</td><td>${x.n ? fa(x.n) : '—'}</td></tr>`;
+    const sum = `<tr class="sum"><td>${day}</td><td class="nm">میانگین همه منابع</td><td>${f(x.v)}</td><td>${f(x.lo ?? x.v)}</td><td>${f(x.hi ?? x.v)}</td><td>${f(x.o ?? x.v)}</td><td>${f(x.c ?? x.v)}</td><td>${x.n ? fa(x.n) : '—'}</td>${hr ? `<td class="rn">${runs(x.k, x.pts, d)}</td>` : ''}</tr>`;
     const rows = Object.entries(x.src || {}).sort((a, b) => a[1].s / a[1].n - b[1].s / b[1].n)
-      .map(([nm, r]) => `<tr><td></td><td class="nm">${nm}</td><td>${f(r.s / r.n)}</td><td>${f(r.lo)}</td><td>${f(r.hi)}</td><td>${f(r.o)}</td><td>${f(r.c)}</td><td>${fa(r.n)}</td></tr>`).join('');
+      .map(([nm, r]) => `<tr><td></td><td class="nm">${nm}</td><td>${f(r.s / r.n)}</td><td>${f(r.lo)}</td><td>${f(r.hi)}</td><td>${f(r.o)}</td><td>${f(r.c)}</td><td>${fa(r.n)}</td>${hr ? `<td class="rn">${runs(x.k, r.pts, d)}</td>` : ''}</tr>`).join('');
     return sum + rows;
   }).join('');
-  return `<div class="hx-tw"><table class="hx-tb"><thead><tr><th>${hr ? 'ساعت' : 'تاریخ'}</th><th>منبع</th><th>میانگین</th><th>کف</th><th>سقف</th><th>اولین</th><th>آخرین</th><th>نمونه</th></tr></thead><tbody>${body}</tbody></table></div>`;
+  return `<div class="hx-tw"><table class="hx-tb"><thead><tr><th>${hr ? 'ساعت' : 'تاریخ'}</th><th>منبع</th><th>میانگین</th><th>کف</th><th>سقف</th><th>اولین</th><th>آخرین</th><th>نمونه</th>${hr ? '<th>ساعت استعلام ← قیمت</th>' : ''}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 const tag = c => c == null ? '' : `<span class="${c >= 0 ? 'hx-up' : 'hx-dn'}" dir="ltr">${c >= 0 ? '▲' : '▼'} ${fa(Math.abs(c), 2)}٪</span>`;
 

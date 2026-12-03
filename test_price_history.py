@@ -26,8 +26,8 @@ assert d["btc_irt"]["o"] == 18e9 and d["src"]["btc_irt"]["m"]["hi"] == 19e9 and 
 wid = "w|arm_pk|فلفل · R"
 assert d[wid]["lo"] == 350 and d[wid]["hi"] == 575 and h["meta"][wid]["g"] == "ARM پاکستان", "world item floor/ceiling"
 hr = h["hours"]["2026-12-02T13"]  # 10:00Z = 13:30 Tehran
-assert hr["_s"]["usd"]["a"] == [297000, 297000, 297000, 297000, 297000, 1]
-assert h["hours"]["2026-12-02T14"]["_s"]["usd"]["b"] == [299500] * 5 + [1]
+assert hr["_s"]["usd"]["a"] == [297000, 297000, 297000, 297000, 297000, 1, [[30, 297000]]]
+assert h["hours"]["2026-12-02T14"]["_s"]["usd"]["b"] == [299500] * 5 + [1, [[30, 299500]]]
 assert ph.update(h, D3) and "2026-12-03" in h["days"], "Tehran midnight starts a new day"
 h = {"v": 1, "last_t": "", "days": {}, "hours": {}}
 for i in range(ph.HOURS_KEPT + 5):
@@ -40,4 +40,7 @@ assert len(raw.encode()) <= 600 and "2026-01-28" in big["days"] and "2026-01-01"
 assert len(ph.dump(big, limit=10)) and len(big["days"]) == 1, "never empties the archive"
 small = {"v": 1, "last_t": "", "days": {"2026-01-01": {}, "2026-01-02": {}}, "hours": {}}
 ph.dump(small); assert len(small["days"]) == 2, "under the limit nothing is deleted"
+assert hr["_p"]["usd"] == [[30, 298000]] and "est_avg" in d and d["est_avg"]["n"] == 2, "run minutes + mean of the four dollars"
+old = {"v": 1, "last_t": "", "days": {}, "hours": {"2026-12-02T13": {"_s": {"usd": {"a": [1, 1, 1, 1, 1, 1]}}}}}
+assert ph.update(old, D1) and old["hours"]["2026-12-02T13"]["_s"]["usd"]["a"][6] == [[30, 297000]], "old 6-field archive still works"
 print("price history ok")
