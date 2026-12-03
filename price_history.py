@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 TEHRAN = ZoneInfo("Asia/Tehran")
 DATA, OUT, FXH = Path("data.json"), Path("price_history.json"), Path("fx_history.json")
+MAX_BYTES = 30 * 1024 * 1024  # history is kept forever; only if the file passes this, the oldest days are dropped (GitHub's hard file limit is 100 MB)
 HOURS_KEPT = 7 * 24
 HOURS_SRC_KEPT = 3 * 24  # per-source hourly detail is the bulky part, so it is kept for 3 days
 WORLD = {"spices_board": ("Spices Board هند", "دلار / تن"), "arm_pk": ("ARM پاکستان", "روپیه پاکستان / کیلو"),
@@ -134,6 +135,18 @@ def update(hist: dict, data: dict) -> bool:
     return True
 
 
+def dump(hist: dict, limit: int = MAX_BYTES) -> str:
+    """Serialise; if over the limit, drop the oldest days (in batches) until it fits."""
+    raw = json.dumps(hist, ensure_ascii=False, separators=(",", ":"))
+    while len(raw.encode()) > limit and len(hist["days"]) > 1:
+        per_day = len(raw.encode()) / len(hist["days"])
+        drop = max(1, min(len(hist["days"]) - 1, int((len(raw.encode()) - limit) / per_day) + 1))
+        for k in sorted(hist["days"])[:drop]:
+            del hist["days"][k]
+        raw = json.dumps(hist, ensure_ascii=False, separators=(",", ":"))
+    return raw
+
+
 def main() -> None:
     data = json.loads(DATA.read_text(encoding="utf-8"))
     if OUT.exists():
@@ -142,7 +155,7 @@ def main() -> None:
         hist = {"v": 1, "last_t": "", "days": {}, "hours": {}}
         backfill(hist, parse(data["updated"]))
     update(hist, data)
-    OUT.write_text(json.dumps(hist, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    OUT.write_text(dump(hist), encoding="utf-8")
     print(f"price history: {len(hist['days'])} days, {len(hist['hours'])} hours")
 
 

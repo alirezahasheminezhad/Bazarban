@@ -34,4 +34,10 @@ for i in range(ph.HOURS_KEPT + 5):
     ph.update(h, {**D1, "updated": datetime.fromtimestamp(1796000000 + 3600 * i, timezone.utc).isoformat()})
 assert len(h["hours"]) == ph.HOURS_KEPT
 assert sum("_s" in v for v in h["hours"].values()) == ph.HOURS_SRC_KEPT, "per-source hourly detail is pruned sooner"
+big = {"v": 1, "last_t": "", "days": {f"2026-01-{i:02d}": {"usd": {"o": 1, "c": 1, "lo": 1, "hi": 1, "s": 1, "n": 1}} for i in range(1, 29)}, "hours": {}}
+raw = ph.dump(big, limit=600)
+assert len(raw.encode()) <= 600 and "2026-01-28" in big["days"] and "2026-01-01" not in big["days"], "oldest days go first"
+assert len(ph.dump(big, limit=10)) and len(big["days"]) == 1, "never empties the archive"
+small = {"v": 1, "last_t": "", "days": {"2026-01-01": {}, "2026-01-02": {}}, "hours": {}}
+ph.dump(small); assert len(small["days"]) == 2, "under the limit nothing is deleted"
 print("price history ok")

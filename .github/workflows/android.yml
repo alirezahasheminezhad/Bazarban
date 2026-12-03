@@ -42,9 +42,12 @@ jobs:
           npx capacitor-assets generate --android --iconBackgroundColor '#14214f' --iconBackgroundColorDark '#14214f'
           npx cap sync android
           if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ]; then
-            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/bazarban.keystore"
+            # هنگام چسباندن در Secrets ممکن است خط جدید/فاصله‌ی اضافه آمده باشد
+            KS_PASS=$(printf %s "$KS_PASS" | tr -d '\r\n ')
+            printf %s "$KS_B64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/bazarban.keystore"
             export KS_FILE="$RUNNER_TEMP/bazarban.keystore" TASK=assembleRelease OUT=release/app-release.apk
-            keytool -list -v -keystore "$KS_FILE" -storepass "$KS_PASS" | grep SHA256
+            keytool -list -v -keystore "$KS_FILE" -storepass "$KS_PASS" > "$RUNNER_TEMP/ks.txt" 2>&1 || { echo "::error::keystore باز نشد (رمز یا محتوای Secret اشتباه است)"; cat "$RUNNER_TEMP/ks.txt"; exit 1; }
+            grep SHA256 "$RUNNER_TEMP/ks.txt"
             cat >> android/app/build.gradle <<'EOF'
           android {
               signingConfigs { release {
