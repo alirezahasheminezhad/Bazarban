@@ -48,16 +48,34 @@ const css = `
 .hx-row .d small{font-weight:400;color:var(--mute);font-size:12px;margin-inline-start:6px}
 .hx-row .v{font-weight:700;font-size:15px;text-align:end}
 .hx-row .s{grid-column:1/-1;font-size:11.5px;color:var(--mute);display:flex;gap:10px;flex-wrap:wrap}
+.hx-seg .tb{margin-inline-start:auto}
+.hx-sel{min-height:40px;border-radius:99px;border:1px solid var(--line);background:var(--surface,#fff);color:var(--mute);font-size:13px;padding:0 12px;flex:none;max-width:210px}
+.hx-sel.on{background:var(--acc);border-color:var(--acc);color:var(--acc-ink,#fff)}
+.hx-tw{overflow:auto;max-height:560px;border:1px solid var(--line);border-radius:14px}
+.hx-tb{border-collapse:collapse;min-width:100%;font-size:12.5px;white-space:nowrap}
+.hx-tb th{position:sticky;top:0;background:var(--surface2,var(--card,#f5f8fc));color:var(--mute);font-weight:600;padding:9px 10px;text-align:end;border-bottom:1px solid var(--line)}
+.hx-tb th:first-child,.hx-tb td:first-child{text-align:start}
+.hx-tb td{padding:7px 10px;text-align:end;border-bottom:1px dashed var(--line)}
+.hx-tb td.nm{direction:ltr;text-align:start}
+.hx-tb tr.sum td{font-weight:700;background:var(--surface2,var(--card,#f5f8fc));border-bottom:1px solid var(--line)}
 .hx-up{color:var(--up,#087a4f)}.hx-dn{color:var(--down,#c8243f)}
 .hx-note,.hx-empty{font-size:12px;color:var(--mute);text-align:center;padding:6px}
 .hx-empty{padding:22px}
 `;
 
+// ساعتی: [اولین، کف، سقف، آخرین، جمع، تعداد] — روزانه: شیء با همان کلیدها (o, lo, hi, c, s, n)
+const norm = v => Array.isArray(v) ? { o: v[0], lo: v[1], hi: v[2], c: v[3], s: v[4], n: v[5] } : v;
+const normAll = box => box && Object.fromEntries(Object.entries(box).map(([k, v]) => [k, norm(v)]));
+const isWorld = m => m.startsWith('w|');
+const info = (h, m) => { const x = METRICS.find(y => y[0] === m); return x ? { name: x[1], unit: x[2] } : { name: h?.meta?.[m]?.t || m, unit: h?.meta?.[m]?.u || '' }; };
 function points(h, m, range) {
-  if (range === 'h') return Object.keys(h.hours || {}).sort().filter(k => h.hours[k][m] != null).map(k => ({ k, v: h.hours[k][m] }));
+  if (range === 'h') return Object.keys(h.hours || {}).sort().filter(k => h.hours[k][m] != null).map(k => {
+    const src = normAll(h.hours[k]._s?.[m]), rs = src ? Object.values(src) : [];
+    return { k, v: h.hours[k][m], src, lo: rs.length ? Math.min(...rs.map(r => r.lo)) : undefined, hi: rs.length ? Math.max(...rs.map(r => r.hi)) : undefined };
+  });
   let ks = Object.keys(h.days || {}).sort().filter(k => h.days[k][m]);
   if (range !== 'all') ks = ks.slice(-Number(range));
-  return ks.map(k => { const r = h.days[k][m]; return { k, v: r.s / r.n, lo: r.lo, hi: r.hi, o: r.o, c: r.c, n: r.n, src: h.days[k].src?.[m] }; });
+  return ks.map(k => { const r = h.days[k][m]; return { k, v: r.s / r.n, lo: r.lo, hi: r.hi, o: r.o, c: r.c, n: r.n, src: normAll(h.days[k].src?.[m]) }; });
 }
 
 function chart(p, d) {
@@ -85,12 +103,26 @@ function detail(x, d) {
     ${rows.map(r => `<div class="hx-sr"><span class="nm">${r.nm}</span><b>${fa(r.a, d)}</b>
       <span class="s"><span>کف ${fa(r.lo, d)}</span><span>سقف ${fa(r.hi, d)}</span><span>اولین ${fa(r.o, d)}</span><span>آخرین ${fa(r.c, d)}</span><span>${fa(r.n)} نمونه</span></span></div>`).join('')}</div>`;
 }
+/* جدول بلند: برای هر روز (یا ساعت) یک ردیف «میانگین همه منابع» و زیرش یک ردیف برای هر منبع */
+function table(p, range, d) {
+  const hr = range === 'h', f = v => fa(v, d);
+  const body = [...p].reverse().map(x => {
+    const day = F_NUM.format(dateOf(x.k)) + (hr ? ` ${fa(+x.k.slice(11))}:۰۰` : '');
+    const sum = `<tr class="sum"><td>${day}</td><td class="nm">میانگین همه منابع</td><td>${f(x.v)}</td><td>${f(x.lo ?? x.v)}</td><td>${f(x.hi ?? x.v)}</td><td>${f(x.o ?? x.v)}</td><td>${f(x.c ?? x.v)}</td><td>${x.n ? fa(x.n) : '—'}</td></tr>`;
+    const rows = Object.entries(x.src || {}).sort((a, b) => a[1].s / a[1].n - b[1].s / b[1].n)
+      .map(([nm, r]) => `<tr><td></td><td class="nm">${nm}</td><td>${f(r.s / r.n)}</td><td>${f(r.lo)}</td><td>${f(r.hi)}</td><td>${f(r.o)}</td><td>${f(r.c)}</td><td>${fa(r.n)}</td></tr>`).join('');
+    return sum + rows;
+  }).join('');
+  return `<div class="hx-tw"><table class="hx-tb"><thead><tr><th>${hr ? 'ساعت' : 'تاریخ'}</th><th>منبع</th><th>میانگین</th><th>کف</th><th>سقف</th><th>اولین</th><th>آخرین</th><th>نمونه</th></tr></thead><tbody>${body}</tbody></table></div>`;
+}
 const tag = c => c == null ? '' : `<span class="${c >= 0 ? 'hx-up' : 'hx-dn'}" dir="ltr">${c >= 0 ? '▲' : '▼'} ${fa(Math.abs(c), 2)}٪</span>`;
 
 function render(st) {
-  const { el, h, m, r } = st, meta = METRICS.find(x => x[0] === m), d = m === 'brent' ? 2 : 0;
+  const { el, h, m, r } = st, meta = [0, 0, info(h, m).unit], d = (m === 'brent' || isWorld(m)) ? 2 : 0;
   const chips = METRICS.map(x => `<button data-m="${x[0]}" aria-pressed="${x[0] === m}">${x[1]}</button>`).join('');
-  const seg = RANGES.map(x => `<button data-r="${x[0]}" aria-pressed="${x[0] === r}">${x[1]}</button>`).join('');
+  const wm = Object.keys(h?.meta || {}).filter(isWorld), groups = [...new Set(wm.map(k => h.meta[k].g))];
+  const wsel = wm.length ? `<select class="hx-sel${isWorld(m) ? ' on' : ''}" data-w aria-label="قیمت جهانی ادویه"><option value="">بازار جهانی ادویه…</option>${groups.map(g => `<optgroup label="${g}">${wm.filter(k => h.meta[k].g === g).map(k => `<option value="${k}" ${k === m ? 'selected' : ''}>${h.meta[k].t}</option>`).join('')}</optgroup>`).join('')}</select>` : '';
+  const seg = RANGES.map(x => `<button data-r="${x[0]}" aria-pressed="${x[0] === r}">${x[1]}</button>`).join('') + `<button class="tb" data-t aria-pressed="${!!st.t}">${st.t ? '✓ ' : ''}جزئیات بیشتر (جدول)</button>`;
   let body;
   if (!h) body = `<div class="hx-empty">${st.failed ? 'دریافت تاریخچه ممکن نشد. اینترنت را بررسی کنید.' : 'در حال دریافت تاریخچه…'}</div>`;
   else {
@@ -105,17 +137,18 @@ function render(st) {
       const rows = [...p].reverse().map((x, i, a) => {
         const prev = a[i + 1], cur = x.c ?? x.v, c = prev ? (cur / (prev.c ?? prev.v) - 1) * 100 : null;
         const day = F_NUM.format(dateOf(x.k)), wd = F_LONG.format(dateOf(x.k)).split(' ')[0];
-        if (r === 'h') return `<div class="hx-row"><span class="d">${day}<small>${wd} · ساعت ${fa(+x.k.slice(11))}:۰۰</small></span><span class="v">${fa(x.v, d)}</span><span class="s">${tag(c)}</span></div>`;
-        const det = detail(x, d);
-        return `<button class="hx-row${det ? ' has' : ''}" ${det ? 'aria-expanded="false"' : ''}><span class="d">${day}<small>${wd}</small>${det ? '<i>منابع ▾</i>' : ''}</span><span class="v">${fa(x.v, d)}</span>
+        const det = detail(x, d), btn = det ? ' has' : '', exp = det ? 'aria-expanded="false"' : '', more = det ? '<i>منابع ▾</i>' : '';
+        if (r === 'h') return `<button class="hx-row${btn}" ${exp}><span class="d">${day}<small>${wd} · ساعت ${fa(+x.k.slice(11))}:۰۰ تا ${fa(+x.k.slice(11) + 1)}:۰۰</small>${more}</span><span class="v">${fa(x.v, d)}</span><span class="s">${x.lo != null ? `<span>کف ${fa(x.lo, d)}</span><span>سقف ${fa(x.hi, d)}</span>` : ''}${tag(c)}</span></button>${det}`;
+        return `<button class="hx-row${btn}" ${exp}><span class="d">${day}<small>${wd}</small>${more}</span><span class="v">${fa(x.v, d)}</span>
           <span class="s"><span>کف ${fa(x.lo, d)}</span><span>سقف ${fa(x.hi, d)}</span><span>پایانی ${fa(x.c, d)}</span><span>${fa(x.n)} نمونه</span>${tag(c)}</span></button>${det}`;
       }).join('');
+      const list = st.t ? table(p, r, d) : `<div class="hx-list">${rows}</div>`;
       const first = Object.keys(h.days || {}).sort()[0];
-      body = `<div class="hx-st">${stats}</div>${p.length > 1 ? chart(p, d) : ''}<div class="hx-list">${rows}</div>
-        <div class="hx-note">واحد: ${meta[2]} · تقویم شمسی و ساعت تهران · ${r === 'h' ? 'آخرین قیمت هر ساعت' : 'قیمت هر روز = میانگین همه‌ی نمونه‌های آن روز؛ روی هر روز بزنید تا کف و سقف هر منبع را ببینید'}${first ? ` · آرشیو از ${F_NUM.format(dateOf(first))}` : ''}</div>`;
+      body = `<div class="hx-st">${stats}</div>${p.length > 1 ? chart(p, d) : ''}${list}
+        <div class="hx-note">واحد: ${meta[2]} · تقویم شمسی و ساعت تهران · ${r === 'h' ? 'آخرین قیمت هر ساعت (جزئیات منابع ۳ روز اخیر)' : 'قیمت هر روز = میانگین همه‌ی نمونه‌های آن روز؛ روی هر روز بزنید تا کف و سقف هر منبع را ببینید'}${first ? ` · آرشیو از ${F_NUM.format(dateOf(first))}` : ''}</div>`;
     }
   }
-  el.innerHTML = `<div class="hx-chips" role="group" aria-label="نوع قیمت">${chips}</div><div class="hx-seg" role="group" aria-label="بازه">${seg}</div>${body}`;
+  el.innerHTML = `<div class="hx-chips" role="group" aria-label="نوع قیمت">${chips}${wsel}</div><div class="hx-seg" role="group" aria-label="بازه">${seg}</div>${body}`;
 }
 
 async function load(st) {
@@ -136,9 +169,10 @@ function mount(el) {
     const row = e.target.closest('.hx-row.has');
     if (row) { const det = row.nextElementSibling, open = det.hidden; det.hidden = !open; row.setAttribute('aria-expanded', open); row.querySelector('i').textContent = open ? 'منابع ▴' : 'منابع ▾'; return; }
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.m) st.m = b.dataset.m; else if (b.dataset.r) st.r = b.dataset.r; else return;
+    if (b.dataset.m) st.m = b.dataset.m; else if (b.dataset.r) st.r = b.dataset.r; else if ('t' in b.dataset) st.t = !st.t; else return;
     render(st);
   });
+  el.addEventListener('change', e => { if ('w' in e.target.dataset && e.target.value) { st.m = e.target.value; render(st); } });
   render(st); load(st);
   return st;
 }

@@ -6,7 +6,8 @@ import price_history as ph
 D1 = {"updated": "2026-12-02T10:00:00Z", "history": [{"r": 300000, "p": 2500, "b": 8000}],
       "fx": {"items": [{"id": "usd", "avg": 298000, "sources": [{"s": "a", "v": 297000}, {"s": "b", "v": 299000}]},
                        {"id": "gold", "avg": 26000000}, {"id": "x", "avg": 5}],
-             "btc": {"toman": [{"s": "n", "v": 17e9}, {"s": "m", "v": 19e9}], "usd": [{"s": "k", "v": 58000}]}}}
+             "btc": {"toman": [{"s": "n", "v": 17e9}, {"s": "m", "v": 19e9}], "usd": [{"s": "k", "v": 58000}]}},
+      "world": {"arm_pk": {"items": [{"commodity": "فلفل", "market": "R", "market_fa": "راولپندی", "kg_min": 350, "kg_max": 575}]}}}
 D2 = {**D1, "updated": "2026-12-02T11:00:00Z", "history": [{"r": 302000, "p": 2600, "b": 8000}],
       "fx": {"items": [{"id": "usd", "avg": 300000, "sources": [{"s": "a", "v": 301000}, {"s": "b", "v": 299500}]}]}}
 D3 = {**D1, "updated": "2026-12-02T21:00:00Z"}  # 00:30 Tehran next day
@@ -22,9 +23,15 @@ src = d["src"]["usd"]
 assert src["a"] == {"o": 297000, "c": 301000, "lo": 297000, "hi": 301000, "s": 598000, "n": 2}, "per-source floor/ceiling"
 assert src["b"]["lo"] == 299000 and src["b"]["hi"] == 299500
 assert d["btc_irt"]["o"] == 18e9 and d["src"]["btc_irt"]["m"]["hi"] == 19e9 and "gold" not in d["src"]
+wid = "w|arm_pk|فلفل · R"
+assert d[wid]["lo"] == 350 and d[wid]["hi"] == 575 and h["meta"][wid]["g"] == "ARM پاکستان", "world item floor/ceiling"
+hr = h["hours"]["2026-12-02T13"]  # 10:00Z = 13:30 Tehran
+assert hr["_s"]["usd"]["a"] == [297000, 297000, 297000, 297000, 297000, 1]
+assert h["hours"]["2026-12-02T14"]["_s"]["usd"]["b"] == [299500] * 5 + [1]
 assert ph.update(h, D3) and "2026-12-03" in h["days"], "Tehran midnight starts a new day"
 h = {"v": 1, "last_t": "", "days": {}, "hours": {}}
 for i in range(ph.HOURS_KEPT + 5):
     ph.update(h, {**D1, "updated": datetime.fromtimestamp(1796000000 + 3600 * i, timezone.utc).isoformat()})
 assert len(h["hours"]) == ph.HOURS_KEPT
+assert sum("_s" in v for v in h["hours"].values()) == ph.HOURS_SRC_KEPT, "per-source hourly detail is pruned sooner"
 print("price history ok")

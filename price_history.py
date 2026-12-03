@@ -11,6 +11,9 @@ from zoneinfo import ZoneInfo
 TEHRAN = ZoneInfo("Asia/Tehran")
 DATA, OUT, FXH = Path("data.json"), Path("price_history.json"), Path("fx_history.json")
 HOURS_KEPT = 7 * 24
+HOURS_SRC_KEPT = 3 * 24  # per-source hourly detail is the bulky part, so it is kept for 3 days
+WORLD = {"spices_board": ("Spices Board هند", "دلار / تن"), "arm_pk": ("ARM پاکستان", "روپیه پاکستان / کیلو"),
+         "govi": ("Govi Saviya سری‌لانکا", "روپیه سریلانکا / کیلو")}
 FX_IDS = ("usd", "usdt", "gold", "coin", "aed", "afn", "pkr", "brent")
 
 
@@ -34,6 +37,24 @@ def sources(data: dict) -> dict:
     return {m: v for m, v in out.items() if v}
 
 
+def world(data: dict) -> dict:
+    """World spice rows as metrics "w|<source>|<item id>" (same id the site's off-switches use) -> value, floor, ceiling, label."""
+    out = {}
+    for key, (group, unit) in WORLD.items():
+        for i in (data.get("world") or {}).get(key, {}).get("items", []) or []:
+            v = i.get("usd_ton") if i.get("usd_ton") is not None else i.get("lkr_kg")
+            lo, hi = i.get("min"), i.get("max")
+            if v is None and i.get("kg_min") is not None:
+                lo, hi = i["kg_min"], i["kg_max"]
+                v = (lo + hi) / 2
+            if not v or v <= 0:
+                continue
+            ident = " · ".join(str(i[f]) for f in ("source", "name", "spice", "commodity", "market", "grade") if i.get(f))
+            title = " · ".join(str(i[f]) for f in ("spice", "commodity", "market_fa", "grade_fa") if i.get(f)) or ident
+            out[f"w|{key}|{ident}"] = {"v": v, "lo": lo if lo else v, "hi": hi if hi else v, "t": title, "g": group, "u": unit}
+    return out
+
+
 def sample(data: dict) -> dict:
     """Metric id -> value for this run (missing metrics are simply left out)."""
     s = {}
@@ -47,28 +68,46 @@ def sample(data: dict) -> dict:
     for m, v in sources(data).items():
         if m.startswith("btc_"):
             s[m] = round(mean(list(v.values())), 4)
+    for m, w in world(data).items():
+        s[m] = w["v"]
     return s
 
 
-def bump(box: dict, key: str, v: float) -> None:
+def bump(box: dict, key: str, v: float, lo: float | None = None, hi: float | None = None) -> None:
+    lo, hi = (v if lo is None else lo), (v if hi is None else hi)
     r = box.get(key)
     if r is None:
-        box[key] = {"o": v, "c": v, "lo": v, "hi": v, "s": v, "n": 1}
+        box[key] = {"o": v, "c": v, "lo": lo, "hi": hi, "s": v, "n": 1}
     else:
-        r["c"], r["lo"], r["hi"] = v, min(r["lo"], v), max(r["hi"], v)
+        r["c"], r["lo"], r["hi"] = v, min(r["lo"], lo), max(r["hi"], hi)
         r["s"], r["n"] = round(r["s"] + v, 4), r["n"] + 1
 
 
-def add(hist: dict, t: datetime, s: dict, srcs: dict | None = None) -> None:
+def bump_hour(box: dict, v: float) -> None:
+    """[first, floor, ceiling, last, sum, count] for one source inside one hour."""
+    if not box:
+        box.extend([v, v, v, v, v, 1])
+    else:
+        box[1], box[2], box[3], box[4], box[5] = min(box[1], v), max(box[2], v), v, round(box[4] + v, 4), box[5] + 1
+
+
+def add(hist: dict, t: datetime, s: dict, srcs: dict | None = None, wd: dict | None = None) -> None:
     loc = t.astimezone(TEHRAN)
     day = hist["days"].setdefault(loc.strftime("%Y-%m-%d"), {})
     for m, v in s.items():
-        bump(day, m, v)
+        w = (wd or {}).get(m)
+        bump(day, m, v, w["lo"] if w else None, w["hi"] if w else None)
+        if w:
+            hist.setdefault("meta", {})[m] = {"t": w["t"], "g": w["g"], "u": w["u"]}
     # shortcut: per-source detail makes the file ~1.5 MB/year; split it by month when it passes a few MB
     for m, per in (srcs or {}).items():
         for name, v in per.items():
             bump(day.setdefault("src", {}).setdefault(m, {}), name, v)
-    hist["hours"].setdefault(loc.strftime("%Y-%m-%dT%H"), {}).update(s)  # last sample of the hour wins
+    hour = hist["hours"].setdefault(loc.strftime("%Y-%m-%dT%H"), {})
+    hour.update(s)  # last sample of the hour wins
+    for m, per in (srcs or {}).items():
+        for name, v in per.items():
+            bump_hour(hour.setdefault("_s", {}).setdefault(m, {}).setdefault(name, []), v)
     hist["last_t"] = t.isoformat()
 
 
@@ -87,9 +126,11 @@ def update(hist: dict, data: dict) -> bool:
     t = parse(data["updated"])
     if hist.get("last_t") and t <= parse(hist["last_t"]):
         return False  # same run seen twice
-    add(hist, t, sample(data), sources(data))
+    add(hist, t, sample(data), sources(data), world(data))
     for k in sorted(hist["hours"])[:-HOURS_KEPT]:
         del hist["hours"][k]
+    for k in sorted(hist["hours"])[:-HOURS_SRC_KEPT]:
+        hist["hours"][k].pop("_s", None)
     return True
 
 
