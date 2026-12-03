@@ -128,6 +128,9 @@ def rate_summary(data: dict, cfg: dict, res: dict) -> list[str]:
     out = [f"⭐ نرخ نهایی بازاربان: {bold(fa(res['rate']) + ' تومان')}"] if res["rate"] else []
     out += [f"{name}: {bold(fa(res[c]['avg']) + ' تومان')} ({fa(res[c]['n'])} مقدار)" if res[c]["avg"] else f"{name}: منبع معتبر ندارد"
             for c, name in (("usd", "💵 میانگین نهایی دلار"), ("usdt", "🪙 میانگین نهایی تتر")) if res[c]["on"]]
+    if res.get("dropped"):
+        names = {"usd": "دلار", "usdt": "تتر", "aed": "درهم", "btc": "بیت‌کوین"}
+        out.append(f"🔴 {'، '.join(names[k] for k in res['dropped'])} بیش از ۵٪ با بقیه اختلاف داشت و از میانگین حذف شد")
     if res.get("spread") and res["spread"] > fx_rate.SPREAD_WARN:
         out.append(f"⚠️ برآوردها {fa(res['spread'] * 100, 1)}٪ با هم اختلاف دارند؛ نرخ را با احتیاط ببینید")
     rate, final = fx_rate.effective(data, cfg)

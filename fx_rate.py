@@ -1,7 +1,7 @@
-"""نرخ ارز نهایی بازاربان؛ تنها محل محاسبه در پایتون (آینه‌ی آن در index.html بین دو نشان FXCALC است).
+"""نرخ ارز نهایی بازاربان؛ تنها محل محاسبه در پایتون (آینه‌ی آن در index.html و app/index.html است).
 
-نرخ نهایی = (میانگین نهایی دلار + میانگین نهایی تتر) ÷ ۲. هر میانگین = میانگین حسابی منابع مستقیم روشن
-+ خروجی روش درهم + خروجی روش بیت‌کوین (هرکدام فقط یک بار). قیمت خام درهم/بیت‌کوین مستقیم وارد نمی‌شود.
+نرخ نهایی = میانگین ساده‌ی ۴ برآورد: دلار مستقیم، تتر مستقیم، دلار از درهم، دلار از بیت‌کوین.
+برآوردی که بیش از ۵٪ از میانه‌ی چهار تا فاصله دارد از میانگین کنار گذاشته می‌شود (out["dropped"]).
 فقط کتابخانه‌ی استاندارد (news_test.py بدون وابستگی notify را import می‌کند).
 """
 from __future__ import annotations
@@ -16,6 +16,7 @@ DEFAULTS = {
 }
 METHODS = {"aed": "دلار تقریبی از درهم", "btc": "دلار تقریبی از بیت‌کوین"}
 BTC_USD_TOL = 0.02  # a global BTC quote further than this from the median is dropped
+OUTLIER = 0.05  # an estimate further than this from the median of the four is left out of the final rate
 SPREAD_WARN = 0.03  # shortcut: one fixed limit (usual dollar/tether gap is ~0.6%), tune if the warning is noisy
 
 
@@ -80,8 +81,16 @@ def compute(fx: dict | None, cfg: dict) -> dict:
     # the independent estimates (direct dollar, direct tether, dirham, bitcoin) should roughly agree
     est = [v for v in (out["usd"]["direct_avg"], out["usdt"]["direct_avg"], out["aed"]["value"], out["btc"]["value"]) if v]
     out["spread"] = max(est) / min(est) - 1 if len(est) > 1 else None
-    # if one side is off or has no source, the other one is the rate (reported through the counts)
-    out["rate"] = _mean([out[c]["avg"] for c in ("usd", "usdt") if out[c]["avg"]])
+    # final rate = plain mean of the four estimates, minus any that sits more than OUTLIER from their median
+    out["est"] = dict(zip(("usd", "usdt", "aed", "btc"),
+                          (out["usd"]["direct_avg"], out["usdt"]["direct_avg"], out["aed"]["value"], out["btc"]["value"])))
+    live_est = {k: v for k, v in out["est"].items() if v}
+    med = statistics.median(live_est.values()) if live_est else None
+    out["dropped"] = [k for k, v in live_est.items() if abs(v / med - 1) > OUTLIER]
+    kept = [v for k, v in live_est.items() if k not in out["dropped"]]
+    if not kept:  # only possible with two far-apart values: better a mean of both than no rate
+        kept, out["dropped"] = list(live_est.values()), []
+    out["rate"] = _mean(kept)
     return out
 
 

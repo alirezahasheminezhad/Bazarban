@@ -74,11 +74,9 @@ def sample(data: dict) -> dict:
     for m, w in world(data).items():
         s[m] = w["v"]
     res = fx_rate.compute(data.get("fx"), fx_rate.load_config()[0])
-    four = {"est_usd": res["usd"]["direct_avg"], "est_usdt": res["usdt"]["direct_avg"], "est_aed": res["aed"]["value"], "est_btc": res["btc"]["value"]}
-    four = {k: round(v, 2) for k, v in four.items() if v}
-    s.update(four)
-    if four:
-        s["est_avg"] = round(mean(list(four.values())), 2)  # the plain mean of the four dollar estimates
+    s.update({f"est_{k}": round(v, 2) for k, v in res["est"].items() if v})
+    if res["rate"]:
+        s["est_avg"] = round(res["rate"], 2)  # the final rate: mean of the four estimates without outliers
     return s
 
 

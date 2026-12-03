@@ -91,6 +91,7 @@ main{padding:6px 16px 0;max-width:720px;margin:auto;display:grid;gap:18px}
 .hero .sub{display:flex;gap:8px;flex-wrap:wrap;font-size:12.5px;margin-top:6px}
 .hero .chip{background:rgba(255,255,255,.14);border-radius:99px;padding:3px 11px}
 .hero svg.spark{display:block;width:100%;height:54px;margin-top:10px}
+.redbar{background:#d92d3f;color:#fff;border-radius:14px;padding:12px 14px;margin:12px 0;font-size:13px;font-weight:600}
 .warnbar{background:var(--warn-soft);color:var(--warn);border-radius:var(--r-sm);padding:9px 14px;font-size:13px}
 
 .sec{display:grid;gap:10px}
@@ -308,11 +309,14 @@ function computeRate(fx,off,s){
     const vals=[...direct,...extra];
     out[c]={avg:mean(vals),n:vals.length};
   });
-  out.four=[mean(s.usd?live('usd',items.usd):[]),mean(s.usdt?live('usdt',items.usdt):[]),out.aed.value,out.btc.value];
-  out.avg4=mean(out.four.filter(Boolean));
-  const est=out.four.filter(Boolean);
+  out.est={usd:mean(s.usd?live('usd',items.usd):[]),usdt:mean(s.usdt?live('usdt',items.usdt):[]),aed:out.aed.value,btc:out.btc.value};
+  const le=Object.entries(out.est).filter(([,v])=>v), est=le.map(e=>e[1]), q=[...est].sort((a,b)=>a-b);
+  const med=q.length?(q[(q.length-1)>>1]+q[q.length>>1])/2:null;
+  out.dropped=le.filter(([,v])=>Math.abs(v/med-1)>0.05).map(e=>e[0]);
+  let kept=le.filter(([k])=>!out.dropped.includes(k)).map(e=>e[1]);
+  if(!kept.length){ kept=est; out.dropped=[]; }
   out.spread=est.length>1?Math.max(...est)/Math.min(...est)-1:null;
-  out.rate=mean(['usd','usdt'].map(c=>out[c].avg).filter(Boolean));
+  out.rate=mean(kept);
   return out;
 }
 function aggregate(src,tol=.02,digits=0){
@@ -426,9 +430,12 @@ function worldRows(){
   return out.join('')||'<div class="card empty">داده جهانی در دسترس نیست</div>';
 }
 
+const FXN={usd:'دلار',usdt:'تتر',aed:'از درهم',btc:'از بیت‌کوین'};
+const chips=r=>Object.keys(FXN).filter(k=>r.est[k]).map(k=>`<span class="chip"${r.dropped.includes(k)?' style="background:#d92d3f;color:#fff;text-decoration:line-through"':''}>${FXN[k]} ${fa(r.est[k])}</span>`).join('');
 function fourRows(r){
-  const rw=(n,v,u='تومان',b)=>`<div class="row"><span class="nm">${b?'<b>'+n+'</b>':n}</span><span class="vl"><span class="num">${v?fa(v,u==='تومان'?0:0):'—'}</span><small>${u}</small></span></div>`;
-  return ['دلار (مستقیم)','تتر (مستقیم)','دلار از درهم','دلار از بیت‌کوین'].map((n,i)=>rw(n,r.four[i])).join('')+rw('میانگین ۴ تایی',r.avg4,'تومان',1)
+  const rw=(n,v,u='تومان',b,x)=>`<div class="row"><span class="nm" style="${x?'color:#d92d3f;':''}">${b?'<b>'+n+'</b>':n}${x?'<small>بیش از ۵٪ دور از بقیه؛ از میانگین حذف شد</small>':''}</span><span class="vl"><span class="num">${v?fa(v):'—'}</span><small>${u}</small></span></div>`;
+  const L={usd:'دلار (مستقیم)',usdt:'تتر (مستقیم)',aed:'دلار از درهم',btc:'دلار از بیت‌کوین'};
+  return Object.keys(L).map(k=>rw(L[k],r.est[k],'تومان',0,r.dropped.includes(k))).join('')+rw('میانگین بازاربان (بدون موارد حذف‌شده)',r.rate,'تومان',1)
     +rw('بیت‌کوین به تومان',r.btc.irt)+rw('بیت‌کوین به دلار (جهانی)',r.btc.usd,'دلار');
 }
 function viewHome(){
@@ -436,13 +443,14 @@ function viewHome(){
   if(!d||!ri) return `<div class="card empty">${S.online?'در حال دریافت قیمت‌ها…':'اتصال برقرار نشد. اینترنت را بررسی کنید و دکمه به‌روزرسانی را بزنید.'}</div>`;
   const h=(d.history||[]).filter(x=>x.r>0), r0=h[0]?.r, c=chg(ri.rate,r0);
   const items=fxItems(), by=Object.fromEntries(items.map(i=>[i.id,i]));
-  const warn = ri.res.spread>0.03?`<div class="warnbar">برآوردهای نرخ ${fa(ri.res.spread*100,1)}٪ با هم اختلاف دارند؛ با احتیاط استفاده کنید.</div>`:'';
+  const red = ri.res.dropped.length?`<div class="redbar">🔴 ${ri.res.dropped.map(k=>FXN[k]).join('، ')} بیش از ۵٪ با بقیه اختلاف داشت و از میانگین حذف شد.</div>`:'';
+  const warn = red+(ri.res.spread>0.03&&!ri.res.dropped.length?`<div class="warnbar">برآوردهای نرخ ${fa(ri.res.spread*100,1)}٪ با هم اختلاف دارند؛ با احتیاط استفاده کنید.</div>`:'');
   const prio=['gold','coin','brent'].map(id=>by[id]).filter(Boolean);
   return `
   <section class="hero" aria-label="نرخ نهایی دلار">
     <div class="lbl"><span>${ri.final?'نرخ نهایی بازاربان':'دلار ارزدیجیتال'}</span>${chgTag(c).replace('class="tag','style="background:rgba(255,255,255,.18);color:#fff" class="tag')}</div>
     <div class="big"><span class="num">${fa(ri.rate)}</span><small>تومان / دلار</small></div>
-    <div class="sub"><span class="chip">دلار ${fa(ri.res.usd.avg)}</span><span class="chip">تتر ${fa(ri.res.usdt.avg)}</span>${ri.res.aed.value?`<span class="chip">از درهم ${fa(ri.res.aed.value)}</span>`:''}</div>
+    <div class="sub">${chips(ri.res)}</div>
     ${spark(h.slice(-48).map(x=>x.r))}
   </section>${warn}
   <section class="sec"><h2><span class="n">۱</span>قیمت تمام‌شده بار<small>بر اساس تنظیمات محاسبه</small></h2>${productCard('t',ri.rate)}${productCard('b',ri.rate)}</section>

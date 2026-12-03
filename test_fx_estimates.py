@@ -29,7 +29,12 @@ assert r["aed"]["value"] == 299308.75 and r["btc"]["value"] == 30000 and r["btc"
 assert r["usd"]["n"] == 4 and r["usdt"]["n"] == 5
 assert r["usd"]["avg"] == (290000 + 292000 + 299308.75 + 30000) / 4
 assert r["usdt"]["avg"] == (294000 + 296000 + 298000 + 299308.75 + 30000) / 5
-assert r["rate"] == (r["usd"]["avg"] + r["usdt"]["avg"]) / 2
+# final rate = mean of the four estimates; bitcoin (30000) is >5% off the median so it is dropped
+assert r["dropped"] == ["btc"] and r["rate"] == (291000 + 296000 + 299308.75) / 3
+good = {**FX, "btc": {"toman": src(("x", 3_000_000_000)), "usd": src(("g", 10_000))}}  # btc -> 300000
+rg = fx_rate.compute(good, CFG)
+assert rg["dropped"] == [] and rg["rate"] == (291000 + 296000 + 299308.75 + 300000) / 4
+assert "حذف شد" in notify.build_fx_message({"usd_toman": 1, "fx": FX}, CFG) and "حذف شد" not in notify.build_fx_message({"usd_toman": 1, "fx": good}, CFG)
 # duplicate source id counts once
 dup = {"items": [{"id": "usd", "sources": src(("a", 100), ("a", 900))}]}
 assert fx_rate.compute(dup, CFG)["usd"]["avg"] == 100
@@ -44,7 +49,7 @@ assert fx_rate.compute(FX, {"off": ["fx|usd|a"]})["usd"]["direct_avg"] == 292000
 assert fx_rate.compute(FX, {"off": ["fx|btc_irt|x", "fx|btc_irt|y"]})["btc"]["value"] is None
 # nothing valid -> no rate, fall back to the ArzDigital dollar
 assert fx_rate.compute({}, CFG)["rate"] is None and fx_rate.effective({"usd_toman": 5}, CFG) == (5, False)
-assert fx_rate.compute(FX, {"fx": {"usd": False}})["rate"] == fx_rate.compute(FX, CFG)["usdt"]["avg"]
+assert fx_rate.compute(FX, {"fx": {"usd": False}})["rate"] == (296000 + 299308.75) / 2
 # bad settings -> defaults
 assert fx_rate.settings({"fx": {"usd": "no", "aed_factor": -1}}) == fx_rate.DEFAULTS
 assert fx_rate.settings({"fx": 7}) == fx_rate.DEFAULTS

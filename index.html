@@ -847,7 +847,7 @@ const fxOn = it => {
 /*FXCALC آینه‌ی fx_rate.py؛ test_fx_parity.mjs برابری آن‌ها را بررسی می‌کند */
 const FX_DEF = {usd:true,usdt:true,aed:true,btc:true,aed_in_usd:true,aed_in_usdt:true,btc_in_usd:true,btc_in_usdt:true,show_site:true,show_bot:true,use_final:true,aed_factor:3.6725};
 const METHODS = {aed:'دلار تقریبی از درهم', btc:'دلار تقریبی از بیت‌کوین'};
-const SPREAD_WARN = 0.03;
+const SPREAD_WARN = 0.03, OUTLIER = 0.05, FX_NAMES = {usd:'دلار',usdt:'تتر',aed:'درهم',btc:'بیت‌کوین'};
 function fxSettings(raw){
   const s = {...FX_DEF};
   Object.keys(FX_DEF).forEach(k=>{ if(k!=='aed_factor' && typeof raw?.[k]==='boolean') s[k]=raw[k]; });
@@ -881,7 +881,13 @@ function computeRate(fx, offSet, s){
   });
   const est = [out.usd.direct_avg, out.usdt.direct_avg, out.aed.value, out.btc.value].filter(Boolean);
   out.spread = est.length>1 ? Math.max(...est)/Math.min(...est)-1 : null;
-  out.rate = mean(['usd','usdt'].map(c=>out[c].avg).filter(Boolean));
+  out.est = {usd:out.usd.direct_avg, usdt:out.usdt.direct_avg, aed:out.aed.value, btc:out.btc.value};
+  const le = Object.entries(out.est).filter(([,v])=>v), q = le.map(e=>e[1]).sort((a,b)=>a-b);
+  const med = q.length ? (q[(q.length-1)>>1]+q[q.length>>1])/2 : null;
+  out.dropped = le.filter(([,v])=>Math.abs(v/med-1)>OUTLIER).map(e=>e[0]);
+  let kept = le.filter(([k])=>!out.dropped.includes(k)).map(e=>e[1]);
+  if(!kept.length){ kept = le.map(e=>e[1]); out.dropped = []; }
+  out.rate = mean(kept);
   return out;
 }
 /*/FXCALC*/
@@ -916,8 +922,8 @@ function syncRate(){
   if(!(rate>0)) return;
   if(lastMarket) lastMarket.rate = rate;
   if(autoRate){ $('rate').value = group(rate.toFixed(2)); setRateTag('خودکار'); }
-  $('rateSrc').textContent = !autoRate ? 'نرخ دستی همین مرورگر' : final ? 'نرخ نهایی بازاربان (میانگین دلار و تتر)' : 'دلار ارزدیجیتال (نرخ نهایی خاموش یا در دسترس نیست)';
-  if(autoRate && final && res.spread>SPREAD_WARN) $('rateSrc').textContent += ` ⚠️ برآوردها ${fa(res.spread*100,1)}٪ با هم اختلاف دارند`;
+  $('rateSrc').textContent = !autoRate ? 'نرخ دستی همین مرورگر' : final ? 'نرخ نهایی بازاربان (میانگین ۴ برآورد: دلار، تتر، درهم، بیت‌کوین)' : 'دلار ارزدیجیتال (نرخ نهایی خاموش یا در دسترس نیست)';
+  if(final && res.dropped.length) $('rateSrc').insertAdjacentHTML('beforeend', ` <b style="color:#fff;background:#d92d3f;padding:2px 8px;border-radius:8px">🔴 ${res.dropped.map(k=>FX_NAMES[k]).join('، ')} بیش از ۵٪ با بقیه اختلاف داشت و از میانگین حذف شد</b>`);
   calcAll();
 }
 const refreshFx = () => { renderFx(lastFx); renderWorld(lastWorld); syncRate(); loadLiveUsdt(); };
