@@ -92,6 +92,8 @@ main{padding:6px 16px 0;max-width:720px;margin:auto;display:grid;gap:18px}
 .hero .chip{background:rgba(255,255,255,.14);border-radius:99px;padding:3px 11px}
 .hero svg.spark{display:block;width:100%;height:54px;margin-top:10px}
 .redbar{background:#d92d3f;color:#fff;border-radius:14px;padding:12px 14px;margin:12px 0;font-size:13px;font-weight:600}
+.updbar[hidden]{display:none}
+.updbar{display:block;background:var(--acc,#2563eb);color:#fff;text-decoration:none;border-radius:14px;padding:12px 14px;margin:10px 16px 0;font-size:13.5px;font-weight:700;text-align:center}
 .warnbar{background:var(--warn-soft);color:var(--warn);border-radius:var(--r-sm);padding:9px 14px;font-size:13px}
 
 .sec{display:grid;gap:10px}
@@ -199,6 +201,7 @@ nav.tabs button[aria-current=page] .pill{background:var(--acc-soft)}
   <button class="ibtn" id="btnRefresh" aria-label="به‌روزرسانی قیمت‌ها"><svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15.5-6.3L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.3L3 16"/><path d="M3 21v-5h5"/></svg></button>
   <button class="ibtn" id="btnTheme" aria-label="تغییر تم"></button>
 </header>
+<a id="upd" class="updbar" href="https://github.com/alirezahasheminezhad/Bazarban/releases/tag/android-latest" target="_blank" rel="noopener" hidden>🔔 نسخه‌ی جدید برنامه آمده است؛ برای دانلود از گیت‌هاب بزنید</a>
 
 <main id="view" aria-live="polite"></main>
 
@@ -576,7 +579,18 @@ function onEdit(e){
 $('#view').addEventListener('input',onEdit);
 $('#view').addEventListener('change',onEdit);
 addEventListener('scroll',()=>$('.appbar').classList.toggle('scrolled',scrollY>4),{passive:true});
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden) load(); });
+/* نسخه‌ی تازه: ساخت اندروید شماره‌ی ساخت را جایگزین __BUILD__ می‌کند و در توضیحات Release می‌نویسد BUILD=شماره؛ هر بار باز کردن برنامه مقایسه می‌شود */
+const BUILD = +'__BUILD__';  // در نسخه‌ی وب NaN است و بررسی انجام نمی‌شود
+async function checkUpdate(){
+  if(!BUILD) return;
+  try{
+    const r = await fetch('https://api.github.com/repos/alirezahasheminezhad/Bazarban/releases/tags/android-latest',{cache:'no-store'});
+    const n = +(((await r.json()).body||'').match(/BUILD=(\d+)/)||[])[1];
+    $('#upd').hidden = !(n > BUILD);
+  }catch{}
+}
+checkUpdate();
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ load(); checkUpdate(); } });
 setInterval(()=>{ if(!document.hidden) load(); },60*1000);  // فایل ~۳۰ کیلوبایت است؛ هر دقیقه (فقط وقتی برنامه باز است) تا همزمان با پیام کانال بیاید
 setInterval(updateStatus,20*1000);  // «۸ دقیقه پیش» ثابت نماند
 

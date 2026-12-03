@@ -30,6 +30,7 @@ jobs:
           mkdir -p /tmp/cap && cd /tmp/cap
           cp -r "$GITHUB_WORKSPACE/app" ./app
           cp -r "$GITHUB_WORKSPACE/assets" ./assets
+          sed -i "s/__BUILD__/$RUN/" app/index.html   # شماره‌ی ساخت داخل برنامه، برای اعلان نسخه‌ی جدید
           rm -f app/sw.js   # داخل APK سرویس‌ورکر لازم نیست؛ فایل‌ها داخل برنامه‌اند
           sed -i "/serviceWorker/d" app/index.html
           npm init -y >/dev/null
@@ -73,3 +74,5 @@ jobs:
               --notes "APK اندروید بازاربان؛ با هر تغییر در پوشه app خودکار ساخته می‌شود. دانلود کنید و نصب کنید (اجازه‌ی نصب از منبع ناشناس لازم است)." \
               --target "$GITHUB_SHA"
           gh release upload android-latest Bazarban.apk --clobber
+          # برنامه از همین خط می‌فهمد نسخه‌ی تازه‌تری هست
+          gh release edit android-latest --notes "APK اندروید بازاربان؛ با هر تغییر در پوشه app خودکار ساخته می‌شود. دانلود کنید و نصب کنید (اجازه‌ی نصب از منبع ناشناس لازم است). BUILD=${{ github.run_number }}"
