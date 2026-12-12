@@ -210,10 +210,12 @@ nav.tabs button[aria-current=page] .pill{background:var(--acc-soft)}
   <button data-tab="calc"><span class="pill"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01"/></svg></span>محاسبه</button>
   <button data-tab="market"><span class="pill"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></svg></span>بازار</button>
   <button data-tab="hist"><span class="pill"><svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></span>تاریخچه</button>
+  <button data-tab="histfull"><span class="pill"><svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></span>تاریخچه کامل</button>
   <button data-tab="set"><span class="pill"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span>تنظیمات</button>
 </nav>
 
 <script src="history.js"></script>
+<script src="history-full.js"></script>
 <script>
 /* ============ فهرست ============
    ۱ ابزارها  ۲ قفل  ۳ تم  ۴ داده (GitHub)  ۵ منطق ارز (آینه‌ی index.html)  ۶ مدل هزینه
@@ -515,6 +517,12 @@ hxWrap.innerHTML='<h2>تاریخچه قیمت‌ها<small>تقویم شمسی</
 let hxMounted=false;
 const viewHist=()=>'<div id="hxSlot"></div>';
 
+/* تاریخچه کامل: همان الگو، گره‌ی ثابت جدا برای ویجت پرجزئیات (Hxf) */
+const hxfWrap=document.createElement('section'); hxfWrap.className='sec';
+hxfWrap.innerHTML='<h2>تاریخچه کامل<small>نرخ نهایی، منابع، لحظه‌ای، خروجی اکسل</small></h2><div class="card" style="padding:14px"><div id="hxfHost"></div></div>';
+let hxfMounted=false;
+const viewHistFull=()=>'<div id="hxfSlot"></div>';
+
 function viewSet(){
   return `<section class="sec"><h2>ظاهر</h2><div class="card"><div class="seg" style="box-shadow:none;background:transparent" role="group" aria-label="تم">${THEMES.map(t=>`<button data-th="${t}" aria-pressed="${t===theme}">${THEME_FA[t]}</button>`).join('')}</div></div></section>
   <section class="sec"><h2>داده</h2><div class="card">
@@ -534,10 +542,11 @@ function updateStatus(){
 function render(){
   updateStatus();
   document.querySelectorAll('nav.tabs button').forEach(b=>{ if(b.dataset.tab===tab) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
-  const v={home:viewHome,calc:viewCalc,market:viewMarket,hist:viewHist,set:viewSet}[tab]();
+  const v={home:viewHome,calc:viewCalc,market:viewMarket,hist:viewHist,histfull:viewHistFull,set:viewSet}[tab]();
   $('#view').innerHTML=`<div class="view">${v}</div>`;
   if(tab==='calc') calcOut();
   if(tab==='hist'){ $('#hxSlot').replaceWith(hxWrap); if(!hxMounted){ hxMounted=true; Hx.mount(hxWrap.querySelector('#hxHost')); } }
+  if(tab==='histfull'){ $('#hxfSlot').replaceWith(hxfWrap); if(!hxfMounted){ hxfMounted=true; Hxf.mount(hxfWrap.querySelector('#hxfHost')); } }
   applyTheme();
 }
 function go(t){ tab=t; manual={rate:null,price:null}; render(); scrollTo({top:0}); }
