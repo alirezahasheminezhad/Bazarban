@@ -83,8 +83,19 @@ const css = `
 .hxf-jp{flex-wrap:wrap}
 .hxf-stats{grid-template-columns:repeat(2,1fr);gap:8px}
 .hxf-cards{grid-template-columns:1fr}
-.hxf-tbl{max-height:58vh}
-.hxf-tbl th,.hxf-tbl td{padding:9px 10px}
+.hxf-nav{flex-wrap:wrap;overflow:visible;max-width:none}
+.hxf-seg{flex-wrap:wrap;overflow:visible;max-width:none;width:100%}
+.hxf-seg button{flex:1 1 auto}
+/* جدول‌های پرستون روی موبایل اسکرول افقی نمی‌خورن؛ هر ردیف یک کارت می‌شه */
+.hxf-tbl{max-height:none;border:0;overflow:visible}
+.hxf-tbl table,.hxf-tbl tbody,.hxf-tbl tr{display:block;width:100%}
+.hxf-tbl thead{display:none}
+.hxf-tbl tr{background:var(--surface,#fff);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px}
+.hxf-tbl td{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 2px;white-space:normal;text-align:end;border-bottom:1px dashed var(--line);position:static}
+.hxf-tbl td:last-child{border-bottom:0}
+.hxf-tbl td:before{content:attr(data-label);color:var(--mute);font-size:11.5px;text-align:start}
+.hxf-tbl td.t{display:block;text-align:start;border-bottom:1px solid var(--line);margin-bottom:4px;padding-bottom:8px;background:transparent}
+.hxf-tbl td.t:before{content:none}
 }
 `;
 
@@ -298,7 +309,9 @@ function mount(el) {
     return `<div class="hxf-stats">${cards.map(([a, b, c]) => `<div class="hxf-stat"><small>${a}</small><b class="hxf-num">${b}</b><em>${c}</em></div>`).join('')}</div>`;
   }
   function pager(total, size) { const pages = Math.max(1, Math.ceil(total / size)); return `<div class="hxf-pg"><button class="hxf-btn sm" data-pg="-1" ${S.page <= 0 ? 'disabled' : ''}>قبلی</button><span>صفحه ${fa(S.page + 1)} از ${fa(pages)} · ${fa(total)} ردیف</span><button class="hxf-btn sm" data-pg="1" ${S.page >= pages - 1 ? 'disabled' : ''}>بعدی</button></div>`; }
-  function bindPager(re) { el.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => { S.page += +b.dataset.pg; re(); }); }
+  function bindPager(re) { labelCells(); el.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => { S.page += +b.dataset.pg; re(); }); }
+  /* روی موبایل جدول به کارت تبدیل می‌شه؛ این تابع عنوان هر ستون رو از th روی td همون ستون می‌ذاره تا CSS بتونه نشونش بده */
+  function labelCells() { el.querySelectorAll('.hxf-tbl table').forEach(t => { const heads = [...t.querySelectorAll('thead th')].map(th => th.textContent.trim()); t.querySelectorAll('tbody tr').forEach(tr => { [...tr.children].forEach((td, i) => { if (heads[i]) td.dataset.label = heads[i]; }); }); }); }
 
   async function viewRates() {
     const id = S.item, r = range(), isb = id.startsWith('btc_'), b = S.bucket === 'raw' ? autoBucket(r.days) : S.bucket;
@@ -405,12 +418,13 @@ function mount(el) {
     V().innerHTML = `<div class="hxf-panel"><div class="hxf-chips" id="hxf-items">${ORDER.filter(k => !k.startsWith('btc_')).map(k => `<button class="hxf-chip ${k === id ? 'on' : ''}" data-i="${k}">${nm(k)}</button>`).join('')}</div><div class="hxf-row">${rangeBar('')}</div></div>
       <div class="hxf-panel"><h2>عملکرد هر منبع <span class="hxf-lbl">(فقط از زمان شروع ثبت جزئیات)</span></h2><div id="hxf-tbl"><div class="hxf-empty"><span class="hxf-spinner"></span></div></div></div><div class="hxf-panel"><h2>وضعیت زنده‌ی منابع و تغییرات روشن/خاموش</h2><div id="hxf-hl"><div class="hxf-empty"><span class="hxf-spinner"></span></div></div></div>`;
     $('#hxf-items').onclick = e => { const k = e.target.dataset.i; if (k) { S.item = k; render(); } }; bindRange(render);
-    try { const j = await api('/sources', { item: id, from: r.from, to: r.to }); $('#hxf-tbl').innerHTML = j.rows.length ? `<div class="hxf-tbl"><table><thead><tr><th class="t">منبع</th><th>تعداد ثبت</th><th>موفقیت</th><th>کمترین</th><th>بیشترین</th><th>میانگین</th><th>اولین ثبت</th><th>آخرین ثبت</th></tr></thead><tbody>${j.rows.map(x => { const p = x.n ? x.okn / x.n * 100 : 0; return `<tr><td class="t hxf-ltr"><b>${esc(x.src)}</b></td><td class="hxf-num">${fa(x.n)}</td><td><div class="hxf-row" style="justify-content:center;flex-wrap:nowrap"><div class="hxf-bar" style="width:70px"><i style="width:${p}%;background:${p > 90 ? 'var(--up,#087a4f)' : p > 60 ? '#fbbf24' : 'var(--down,#c8243f)'}"></i></div><span class="hxf-num">${fa(p.toFixed(0))}٪</span></div></td><td class="hxf-num hxf-lo">${fmt(x.lo, id)}</td><td class="hxf-num hxf-hi">${fmt(x.hi, id)}</td><td class="hxf-num">${fmt(x.av, id)}</td><td class="hxf-num">${fa(jDate(x.a))} ${fa(jTime(x.a).slice(0, 5))}</td><td class="hxf-num">${fa(jDate(x.b))} ${fa(jTime(x.b).slice(0, 5))}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="hxf-empty">برای این بازه جزئیات منبع ثبت نشده است</div>'; } catch (e) { showErr(e.message); }
+    try { const j = await api('/sources', { item: id, from: r.from, to: r.to }); $('#hxf-tbl').innerHTML = j.rows.length ? `<div class="hxf-tbl"><table><thead><tr><th class="t">منبع</th><th>تعداد ثبت</th><th>موفقیت</th><th>کمترین</th><th>بیشترین</th><th>میانگین</th><th>اولین ثبت</th><th>آخرین ثبت</th></tr></thead><tbody>${j.rows.map(x => { const p = x.n ? x.okn / x.n * 100 : 0; return `<tr><td class="t hxf-ltr"><b>${esc(x.src)}</b></td><td class="hxf-num">${fa(x.n)}</td><td><div class="hxf-row" style="justify-content:center;flex-wrap:nowrap"><div class="hxf-bar" style="width:70px"><i style="width:${p}%;background:${p > 90 ? 'var(--up,#087a4f)' : p > 60 ? '#fbbf24' : 'var(--down,#c8243f)'}"></i></div><span class="hxf-num">${fa(p.toFixed(0))}٪</span></div></td><td class="hxf-num hxf-lo">${fmt(x.lo, id)}</td><td class="hxf-num hxf-hi">${fmt(x.hi, id)}</td><td class="hxf-num">${fmt(x.av, id)}</td><td class="hxf-num">${fa(jDate(x.a))} ${fa(jTime(x.a).slice(0, 5))}</td><td class="hxf-num">${fa(jDate(x.b))} ${fa(jTime(x.b).slice(0, 5))}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="hxf-empty">برای این بازه جزئیات منبع ثبت نشده است</div>'; labelCells(); } catch (e) { showErr(e.message); }
     try {
       const h = await api('/health'); const L = Object.entries(h.live || {}).sort(([a], [b]) => a.localeCompare(b)), bad = L.filter(([, v]) => !v.worked);
       $('#hxf-hl').innerHTML = `<div class="hxf-row" style="margin-bottom:10px"><span class="hxf-pill" style="--c:var(--up,#087a4f)"><i class="hxf-dot"></i>${fa(L.length - bad.length)} منبع سالم</span><span class="hxf-pill" style="--c:var(--down,#c8243f)"><i class="hxf-dot"></i>${fa(bad.length)} منبع ناسالم</span></div>
         <div class="hxf-tbl" style="max-height:320px"><table><thead><tr><th class="t">منبع</th><th>وضعیت</th><th>شکست‌های پیاپی/کل</th></tr></thead><tbody>${L.map(([k, v]) => `<tr><td class="t hxf-ltr">${esc(k)}</td><td><span class="hxf-pill" style="--c:${v.worked ? 'var(--up,#087a4f)' : 'var(--down,#c8243f)'}"><i class="hxf-dot"></i>${v.worked ? 'سالم' : 'قطع'}</span></td><td class="hxf-num">${fa(v.fails)}</td></tr>`).join('')}</tbody></table></div>
         <h3 style="margin:14px 0 6px;font-size:13.5px;color:var(--mute)">آخرین تغییرات (قطع/وصل شدن منابع)</h3>${h.flips.length ? `<div class="hxf-tbl" style="max-height:220px"><table><tbody>${h.flips.map(f => `<tr><td class="t hxf-num">${fa(jDate(f.ts))} ${fa(jTime(f.ts))}</td><td class="hxf-ltr">${esc(f.key)}</td><td>${f.worked ? '<span class="hxf-up">دوباره وصل شد</span>' : '<span class="hxf-dn">قطع شد</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="hxf-lbl">تغییری ثبت نشده است.</div>'}`;
+      labelCells();
     } catch (e) { $('#hxf-hl').innerHTML = ''; }
   }
 
