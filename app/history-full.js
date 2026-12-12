@@ -17,7 +17,7 @@ const css = `
 .hxf-sp{flex:1}
 .hxf-pill{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;padding:3px 12px;border-radius:99px;background:color-mix(in srgb,var(--c,var(--mute)) 14%,transparent);color:var(--c,var(--mute));white-space:nowrap}
 .hxf-dot{width:7px;height:7px;border-radius:50%;background:currentColor}
-.hxf-sub{color:var(--mute);font-size:13px}
+.hxf-sub{color:var(--mute);font-size:13px;overflow-wrap:anywhere;min-width:0}
 .hxf-msg{padding:12px 16px;border-radius:14px;border:1px solid var(--down,#c8243f);color:var(--down,#c8243f);background:color-mix(in srgb,var(--down,#c8243f) 8%,transparent);font-size:13px}
 .hxf-panel{background:var(--surface,#fff);border:1px solid var(--line);border-radius:18px;padding:16px;display:grid;gap:12px}
 .hxf-panel h2{font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
