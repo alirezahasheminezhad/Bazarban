@@ -69,6 +69,23 @@ const css = `
 .hxf-toast{position:absolute;bottom:8px;left:50%;translate:-50% 0;background:var(--surface2,var(--card,#f5f8fc));border:1px solid var(--line);padding:8px 16px;border-radius:12px;font-size:12.5px;z-index:9}
 .hxf-toast.e{border-color:var(--down,#c8243f);color:var(--down,#c8243f)}
 @media(max-width:700px){.hxf-panel{padding:12px}.hxf-tbl{max-height:52vh}}
+@media(max-width:560px){
+.hxf{gap:10px}
+.hxf-panel{padding:11px;border-radius:14px;gap:10px}
+.hxf-top{flex-direction:column;align-items:stretch;gap:8px}
+.hxf-top>.hxf-sp{display:none}
+.hxf-row{flex-direction:column;align-items:stretch;gap:8px}
+.hxf-row+.hxf-row{margin-top:0}
+.hxf-row>.hxf-sp{display:none}
+.hxf-btn,.hxf-chip{min-height:44px}
+.hxf-seg button,.hxf-nav button{min-height:40px}
+.hxf input,.hxf select,.hxf-jp select{min-height:42px}
+.hxf-jp{flex-wrap:wrap}
+.hxf-stats{grid-template-columns:repeat(2,1fr);gap:8px}
+.hxf-cards{grid-template-columns:1fr}
+.hxf-tbl{max-height:58vh}
+.hxf-tbl th,.hxf-tbl td{padding:9px 10px}
+}
 `;
 
 /* ---------- هلپرها ---------- */
