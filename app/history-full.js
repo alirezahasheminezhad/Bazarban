@@ -27,7 +27,7 @@ const css = `
 .hxf-btn.p{background:var(--acc);color:var(--acc-ink,#fff);border-color:transparent;font-weight:700}
 .hxf-btn.sm{min-height:33px;padding:0 11px;font-size:12.5px;border-radius:9px}
 .hxf-btn:disabled{opacity:.5;pointer-events:none}
-.hxf-seg{display:inline-flex;background:var(--surface2,var(--card,#f5f8fc));border-radius:11px;padding:3px;gap:2px}
+.hxf-seg{display:inline-flex;background:var(--surface2,var(--card,#f5f8fc));border-radius:11px;padding:3px;gap:2px;overflow:auto;max-width:100%}
 .hxf-seg button{border:0;background:0;border-radius:8px;min-height:32px;padding:0 12px;color:var(--mute);font-size:12.5px}
 .hxf-seg button.on{background:var(--surface,#fff);color:var(--ink);font-weight:700}
 .hxf-chips{display:flex;gap:7px;flex-wrap:wrap}
