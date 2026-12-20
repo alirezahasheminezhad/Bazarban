@@ -7,3 +7,12 @@ news_test.out.md
 dist/
 .offline-cache/
 fx_history.json
+
+# Android (native Kotlin app in android/)
+android/**/build/
+android/.gradle/
+android/local.properties
+android/**/*.iml
+android/.idea/
+android/captures/
+android/.cxx/
