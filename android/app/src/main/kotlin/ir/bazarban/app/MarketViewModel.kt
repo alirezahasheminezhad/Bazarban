@@ -73,7 +73,7 @@ class MarketViewModel(app: Application) : AndroidViewModel(app) {
                     pepper.setAutoPrice(p)
                 }
                 fileHistory = data.history
-                status = LoadStatus.Loaded(data.updated.orEmpty())
+                status = LoadStatus.Loaded(formatUpdatedLabel(data.updated))
             }
             .onFailure { e ->
                 status = LoadStatus.Failed(e.message ?: "خطا در دریافت اطلاعات")
@@ -114,5 +114,11 @@ class MarketViewModel(app: Application) : AndroidViewModel(app) {
         Instant.parse(t).toEpochMilli()
     } catch (_: DateTimeParseException) {
         null
+    }
+
+    /** به‌جای نمایش رشته‌ی خام ISO (مثل «۲۰۲۶-۱۲-۲۰T۲۰:۰۱...»)، تاریخ و ساعت شمسی خوانا نشان می‌دهد. */
+    private fun formatUpdatedLabel(updated: String?): String {
+        val millis = updated?.let(::parseIsoMillis) ?: return "به‌روزرسانی نامشخص"
+        return ir.bazarban.app.ui.formatJalaliDateTime(millis)
     }
 }
