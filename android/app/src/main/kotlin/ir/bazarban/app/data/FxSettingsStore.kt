@@ -2,6 +2,7 @@ package ir.bazarban.app.data
 
 import android.content.Context
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 private const val PREFS = "bazarban_fx"
@@ -28,7 +29,7 @@ class FxSettingsStore(context: Context) {
         ?: emptySet()
 
     fun saveOff(off: Set<String>) {
-        prefs.edit().putString(KEY_OFF, json.encodeToString(off)).apply()
+        prefs.edit().putString(KEY_OFF, json.encodeToString<Set<String>>(off)).apply()
     }
 
     fun loadSettings(): FxSettings = prefs.getString(KEY_SETTINGS, null)
@@ -37,6 +38,6 @@ class FxSettingsStore(context: Context) {
         ?: FxSettings()
 
     fun saveSettings(settings: FxSettings) {
-        prefs.edit().putString(KEY_SETTINGS, json.encodeToString(settings.toStored())).apply()
+        prefs.edit().putString(KEY_SETTINGS, json.encodeToString<StoredSettings>(settings.toStored())).apply()
     }
 }
