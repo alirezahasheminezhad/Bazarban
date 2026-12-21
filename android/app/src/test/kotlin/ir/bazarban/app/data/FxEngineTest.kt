@@ -29,7 +29,7 @@ class FxEngineTest {
     @Test
     fun aggregateDropsOutlierSource() {
         val a = aggregate(listOf(FxSourceDto("s1", 100.0), FxSourceDto("s2", 101.0), FxSourceDto("s3", 200.0)))
-        assertEquals(100.5, a.avg, 0.001)
+        assertEquals(101.0, a.avg, 0.001) // میانگین ۱۰۰.۵ با دیجیت پیش‌فرض ۰ به ۱۰۱ گرد می‌شود
         assertEquals(2, a.k)
         assertEquals(3, a.n)
         assertEquals(false, a.sources.first { it.s == "s3" }.ok)
