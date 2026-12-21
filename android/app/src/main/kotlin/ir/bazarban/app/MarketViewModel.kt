@@ -6,12 +6,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import ir.bazarban.app.data.FxDataDto
+import ir.bazarban.app.data.FxSettings
+import ir.bazarban.app.data.FxSettingsStore
 import ir.bazarban.app.data.HistoryEntryDto
 import ir.bazarban.app.data.HistoryPoint
 import ir.bazarban.app.data.LocalHistoryStore
 import ir.bazarban.app.data.MarketRepository
 import ir.bazarban.app.data.ProductKey
 import ir.bazarban.app.data.ProductState
+import ir.bazarban.app.data.RateResult
+import ir.bazarban.app.data.computeRate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -29,6 +34,7 @@ sealed interface LoadStatus {
 class MarketViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = MarketRepository()
     private val localStore = LocalHistoryStore(app)
+    private val fxStore = FxSettingsStore(app)
 
     var status by mutableStateOf<LoadStatus>(LoadStatus.Loading)
         private set
@@ -39,11 +45,24 @@ class MarketViewModel(app: Application) : AndroidViewModel(app) {
     var hasPepperPrice by mutableStateOf(false)
         private set
 
+    /** داده‌ی خام ارز/طلا برای صفحه‌ی «ارز و طلا». */
+    var fxData by mutableStateOf<FxDataDto?>(null)
+        private set
+
+    var fxOff by mutableStateOf<Set<String>>(fxStore.loadOff())
+        private set
+
+    var fxSettings by mutableStateOf(fxStore.loadSettings())
+        private set
+
     val turmeric = ProductState(ProductKey.TURMERIC, defaultPrice = 1800.0)
     val pepper = ProductState(ProductKey.PEPPER, defaultPrice = 7000.0)
 
     private var fileHistory: List<HistoryEntryDto> = emptyList()
     private var localHistory: List<HistoryEntryDto> = emptyList()
+
+    /** نرخ خام data.usd_toman؛ وقتی نرخ نهایی چندمنبعی در دسترس/فعال نباشد همین مبنا است. */
+    private var baseRate: Double = 0.0
 
     init {
         viewModelScope.launch {
@@ -66,7 +85,9 @@ class MarketViewModel(app: Application) : AndroidViewModel(app) {
                     status = LoadStatus.Failed("قیمت یا نرخ ارز معتبر نیست")
                     return
                 }
-                rateTomanPerUsd = rate
+                baseRate = rate
+                fxData = data.fx
+                recomputeRate()
                 turmeric.setAutoPrice(price)
                 data.pepper_usd_per_ton?.takeIf { it > 0 }?.let { p ->
                     hasPepperPrice = true
@@ -78,6 +99,34 @@ class MarketViewModel(app: Application) : AndroidViewModel(app) {
             .onFailure { e ->
                 status = LoadStatus.Failed(e.message ?: "خطا در دریافت اطلاعات")
             }
+    }
+
+    /** نتیجه‌ی کامل محاسبه‌ی نرخ ارز (برای نمایش در صفحه‌ی ارز و طلا). */
+    fun fxRateResult(): RateResult = computeRate(fxData, fxOff, fxSettings)
+
+    /** معادل syncRate() در وب: نرخ نهایی چندمنبعی را به‌جای data.usd_toman به کار می‌برد (اگر فعال و معتبر باشد). */
+    private fun recomputeRate() {
+        val finalRate = fxRateResult().rate
+        rateTomanPerUsd = if (fxSettings.useFinal && finalRate != null && finalRate > 0) finalRate else baseRate
+    }
+
+    /** معادل applyOff() در وب: روشن/خاموش‌کردن یک منبع، ذخیره، و بازمحاسبه‌ی نرخ بدون دریافت دوباره. */
+    fun toggleFxSource(key: String) {
+        fxOff = if (key in fxOff) fxOff - key else fxOff + key
+        fxStore.saveOff(fxOff)
+        recomputeRate()
+    }
+
+    fun clearFxOff() {
+        fxOff = emptySet()
+        fxStore.saveOff(fxOff)
+        recomputeRate()
+    }
+
+    fun updateFxSettings(settings: FxSettings) {
+        fxSettings = settings.sanitized()
+        fxStore.saveSettings(fxSettings)
+        recomputeRate()
     }
 
     /** معادل allHist() در نسخه‌ی وب: ادغام تاریخچه‌ی فایل سرور و ثبت‌های محلی، مرتب بر اساس زمان. */

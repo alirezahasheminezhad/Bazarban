@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ir.bazarban.app.data.ProductKey
 import ir.bazarban.app.ui.DashboardScreen
+import ir.bazarban.app.ui.FxScreen
 import ir.bazarban.app.ui.LockScreen
 import ir.bazarban.app.ui.ProductScreen
 import ir.bazarban.app.ui.isUnlocked
@@ -119,7 +120,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                         Tab.TURMERIC -> ProductScreen(viewModel.turmeric, viewModel)
                                         Tab.PEPPER -> ProductScreen(viewModel.pepper, viewModel)
-                                        Tab.FX -> ComingSoon("ارز و طلا")
+                                        Tab.FX -> FxScreen(viewModel)
                                         Tab.WORLD -> ComingSoon("قیمت جهانی")
                                         Tab.HISTORY_FULL -> ComingSoon("تاریخچه کامل")
                                     }

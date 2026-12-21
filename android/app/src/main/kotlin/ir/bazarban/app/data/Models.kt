@@ -10,6 +10,40 @@ data class MarketData(
     val pepper_usd_per_ton: Double? = null,
     val updated: String? = null,
     val history: List<HistoryEntryDto> = emptyList(),
+    val fx: FxDataDto? = null,
+)
+
+@Serializable
+data class FxSourceDto(val s: String, val v: Double)
+
+/**
+ * یک گروه ارزی/کالایی (دلار، تتر، درهم، طلا، سکه، …)؛ معادل آیتم‌های fx.items در نسخه‌ی وب.
+ * avg/conf/n/k از قبل توسط اسکریپت سرور محاسبه شده‌اند؛ فقط وقتی کاربر منبعی را خاموش کند
+ * دوباره محلی با aggregate() حساب می‌شوند (مثل fxOn در وب).
+ */
+@Serializable
+data class FxItemDto(
+    val id: String,
+    val name: String,
+    val unit: String? = null,
+    val avg: Double? = null,
+    val conf: Int? = null,
+    val n: Int? = null,
+    val k: Int? = null,
+    val sources: List<FxSourceDto> = emptyList(),
+)
+
+@Serializable
+data class FxBtcDto(
+    val toman: List<FxSourceDto> = emptyList(),
+    val usd: List<FxSourceDto> = emptyList(),
+)
+
+@Serializable
+data class FxDataDto(
+    val items: List<FxItemDto> = emptyList(),
+    val btc: FxBtcDto? = null,
+    val updated: String? = null,
 )
 
 @Serializable
