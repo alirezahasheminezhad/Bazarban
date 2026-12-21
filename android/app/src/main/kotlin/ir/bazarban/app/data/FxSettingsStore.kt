@@ -14,12 +14,18 @@ private data class StoredSettings(
     val usd: Boolean = true, val usdt: Boolean = true, val aed: Boolean = true, val btc: Boolean = true,
     val aedInUsd: Boolean = true, val aedInUsdt: Boolean = true, val btcInUsd: Boolean = true, val btcInUsdt: Boolean = true,
     val showSite: Boolean = true, val useFinal: Boolean = true, val aedFactor: Double = 3.6725,
+    // rev/dirty: معادل FX_KEY={set,rev,dirty} در وب؛ برای تشخیص جدیدتر بودن config.json روی گیت‌هاب لازم است.
+    val rev: String = "",
+    val dirty: Boolean = false,
 )
 
 private fun StoredSettings.toSettings() = FxSettings(usd, usdt, aed, btc, aedInUsd, aedInUsdt, btcInUsd, btcInUsdt, showSite, useFinal, aedFactor).sanitized()
-private fun FxSettings.toStored() = StoredSettings(usd, usdt, aed, btc, aedInUsd, aedInUsdt, btcInUsd, btcInUsdt, showSite, useFinal, aedFactor)
+private fun FxSettings.toStored(rev: String, dirty: Boolean) =
+    StoredSettings(usd, usdt, aed, btc, aedInUsd, aedInUsdt, btcInUsd, btcInUsdt, showSite, useFinal, aedFactor, rev, dirty)
 
-/** روشن/خاموش‌کردن تک‌تک منابع و تنظیمات نرخ نهایی؛ فقط روی همین دستگاه (بدون همگام‌سازی با ربات). */
+data class LoadedFxSettings(val settings: FxSettings, val rev: String, val dirty: Boolean)
+
+/** روشن/خاموش‌کردن تک‌تک منابع و تنظیمات نرخ نهایی، به‌همراه rev/dirty برای همگام‌سازی با config.json (نک. FxRemoteSync). */
 class FxSettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
@@ -32,12 +38,13 @@ class FxSettingsStore(context: Context) {
         prefs.edit().putString(KEY_OFF, json.encodeToString<Set<String>>(off)).apply()
     }
 
-    fun loadSettings(): FxSettings = prefs.getString(KEY_SETTINGS, null)
-        ?.let { runCatching { json.decodeFromString<StoredSettings>(it) }.getOrNull() }
-        ?.toSettings()
-        ?: FxSettings()
+    fun loadSettings(): LoadedFxSettings {
+        val stored = prefs.getString(KEY_SETTINGS, null)
+            ?.let { runCatching { json.decodeFromString<StoredSettings>(it) }.getOrNull() }
+        return LoadedFxSettings(stored?.toSettings() ?: FxSettings(), stored?.rev ?: "", stored?.dirty ?: false)
+    }
 
-    fun saveSettings(settings: FxSettings) {
-        prefs.edit().putString(KEY_SETTINGS, json.encodeToString<StoredSettings>(settings.toStored())).apply()
+    fun saveSettings(settings: FxSettings, rev: String, dirty: Boolean) {
+        prefs.edit().putString(KEY_SETTINGS, json.encodeToString<StoredSettings>(settings.toStored(rev, dirty))).apply()
     }
 }

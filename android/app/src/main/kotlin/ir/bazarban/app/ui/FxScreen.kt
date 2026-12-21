@@ -8,17 +8,28 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ir.bazarban.app.MarketViewModel
@@ -120,6 +131,10 @@ private fun SourceToggleRow(name: String, value: Double, isOff: Boolean, onToggl
 @Composable
 private fun FxSettingsCard(viewModel: MarketViewModel) {
     val s = viewModel.fxSettings
+    var showPasswordDialog by rememberSaveable { mutableStateOf(false) }
+    var showConfirmDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingPassword by rememberSaveable { mutableStateOf("") }
+
     SectionCard("تنظیمات نرخ ارز") {
         SettingSwitch("محاسبه و انتشار نرخ دلار", s.usd) { viewModel.updateFxSettings(s.copy(usd = it)) }
         SettingSwitch("محاسبه و انتشار نرخ تتر", s.usdt) { viewModel.updateFxSettings(s.copy(usdt = it)) }
@@ -132,6 +147,65 @@ private fun FxSettingsCard(viewModel: MarketViewModel) {
         SettingSwitch("نرخ نهایی در قیمت تمام‌شده", s.useFinal) { viewModel.updateFxSettings(s.copy(useFinal = it)) }
         NumberField("ضریب درهم به دلار", s.aedFactor, { viewModel.updateFxSettings(s.copy(aedFactor = it)) }, Modifier.fillMaxWidth())
         OutlinedButton(onClick = { viewModel.clearFxOff() }) { Text("روشن‌کردن همه‌ی منابع") }
+
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Button(
+                enabled = !viewModel.fxSyncing,
+                onClick = {
+                    if (viewModel.loadGatePassword() != null) showConfirmDialog = true else showPasswordDialog = true
+                },
+            ) { Text("ذخیره برای ربات") }
+            if (viewModel.fxSyncing) CircularProgressIndicator(modifier = Modifier.padding(start = 8.dp))
+        }
+        viewModel.fxSyncMessage?.let { msg ->
+            Text(msg, color = MutedColor, style = TextStyle(fontSize = 12.sp))
+            LaunchedEffect(msg) {
+                kotlinx.coroutines.delay(6000)
+                viewModel.clearFxSyncMessage()
+            }
+        }
+    }
+
+    if (showPasswordDialog) {
+        var password by rememberSaveable { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showPasswordDialog = false },
+            title = { Text("رمز مدیر") },
+            text = {
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    label = { Text("رمز مدیر را وارد کنید") },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingPassword = password
+                    showPasswordDialog = false
+                    showConfirmDialog = true
+                }, enabled = password.isNotBlank()) { Text("ادامه") }
+            },
+            dismissButton = { TextButton(onClick = { showPasswordDialog = false }) { Text("انصراف") } },
+        )
+    }
+
+    if (showConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showConfirmDialog = false },
+            title = { Text("ذخیره برای ربات") },
+            text = { Text("هزینه‌ها و منابع روشن/خاموشِ همین دستگاه جایگزین تنظیمات ربات شود؟") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showConfirmDialog = false
+                    val pw = pendingPassword.ifBlank { viewModel.loadGatePassword().orEmpty() }
+                    viewModel.saveFxForBot(pw)
+                }) { Text("ذخیره") }
+            },
+            dismissButton = { TextButton(onClick = { showConfirmDialog = false }) { Text("انصراف") } },
+        )
     }
 }
 
