@@ -60,3 +60,22 @@ fun formatJalaliDateShort(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault
     val j = gregorianToJalali(zdt.year, zdt.monthValue, zdt.dayOfMonth)
     return "${fa(j.day.toDouble())} ${monthNamesFa[j.month - 1]}"
 }
+
+private fun faNum(n: Int): String = n.toString().map { c -> if (c in '0'..'9') "۰۱۲۳۴۵۶۷۸۹"[c - '0'] else c }.joinToString("")
+
+/** معادل jd(iso) در نسخه‌ی وب: «۱۴۰۵/۰۸/۳۰ (۳ روز قبل)» برای کارت‌های قیمت جهانی. */
+fun formatWorldDateLabel(isoDate: String?, zone: ZoneId = ZoneId.of("Asia/Tehran")): String {
+    if (isoDate.isNullOrBlank()) return ""
+    val date = runCatching { java.time.LocalDate.parse(isoDate.take(10)) }.getOrNull() ?: return ""
+    val today = ZonedDateTime.now(zone).toLocalDate()
+    val daysAgo = java.time.temporal.ChronoUnit.DAYS.between(date, today)
+    val j = gregorianToJalali(date.year, date.monthValue, date.dayOfMonth)
+    val jStr = "${faNum(j.year)}/${faNum(j.month).padStart(2, '۰')}/${faNum(j.day).padStart(2, '۰')}"
+    val suffix = when {
+        daysAgo == 0L -> "امروز"
+        daysAgo == 1L -> "دیروز"
+        daysAgo > 1L -> "${faNum(daysAgo.toInt())} روز قبل"
+        else -> "آینده"
+    }
+    return "$jStr ($suffix)"
+}

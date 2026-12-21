@@ -11,6 +11,7 @@ data class MarketData(
     val updated: String? = null,
     val history: List<HistoryEntryDto> = emptyList(),
     val fx: FxDataDto? = null,
+    val world: WorldDto? = null,
 )
 
 @Serializable
@@ -44,6 +45,78 @@ data class FxDataDto(
     val items: List<FxItemDto> = emptyList(),
     val btc: FxBtcDto? = null,
     val updated: String? = null,
+)
+
+/** قیمت مرجع جهانی (data.world در وب)؛ فقط فیلدهایی که در renderWorld() نمایش داده می‌شوند. */
+@Serializable
+data class WorldIpcItemDto(val name: String, val name_fa: String? = null, val usd_ton: Double = 0.0)
+
+@Serializable
+data class WorldIpcDto(val date: String? = null, val items: List<WorldIpcItemDto> = emptyList())
+
+@Serializable
+data class WorldSpicesBoardItemDto(
+    val spice: String,
+    val market: String,
+    val market_fa: String? = null,
+    val grade: String,
+    val grade_fa: String? = null,
+    val inr_kg: Double = 0.0,
+    val usd_ton: Double = 0.0,
+)
+
+@Serializable
+data class WorldSpicesBoardDto(val date: String? = null, val items: List<WorldSpicesBoardItemDto> = emptyList())
+
+@Serializable
+data class WorldSpicesWeeklyItemDto(
+    val spice: String,
+    val market: String,
+    val market_fa: String? = null,
+    val inr_kg: Double = 0.0,
+    val prev_week: Double = 0.0,
+    val prev_month: Double = 0.0,
+    val last_year: Double = 0.0,
+)
+
+@Serializable
+data class WorldSpicesWeeklyDto(val date: String? = null, val items: List<WorldSpicesWeeklyItemDto> = emptyList())
+
+@Serializable
+data class WorldGoviItemDto(val spice: String, val market: String, val market_fa: String? = null, val lkr_kg: Double = 0.0, val prev: Double = 0.0)
+
+@Serializable
+data class WorldGoviDto(val date: String? = null, val items: List<WorldGoviItemDto> = emptyList())
+
+@Serializable
+data class WorldManualItemDto(val name: String, val name_fa: String? = null, val source: String? = null, val price: Double = 0.0, val unit: String? = null, val date: String? = null)
+
+@Serializable
+data class WorldManualDto(val date: String? = null, val items: List<WorldManualItemDto> = emptyList())
+
+@Serializable
+data class WorldArmPkItemDto(
+    val commodity: String,
+    val market: String,
+    val market_fa: String? = null,
+    val kg_min: Double = 0.0,
+    val kg_max: Double = 0.0,
+    val date: String? = null,
+    val outlier: Boolean = false,
+)
+
+@Serializable
+data class WorldArmPkDto(val date: String? = null, val items: List<WorldArmPkItemDto> = emptyList())
+
+@Serializable
+data class WorldDto(
+    val updated: String? = null,
+    val ipc: WorldIpcDto? = null,
+    val spices_board: WorldSpicesBoardDto? = null,
+    val spices_weekly: WorldSpicesWeeklyDto? = null,
+    val govi: WorldGoviDto? = null,
+    val manual: WorldManualDto? = null,
+    val arm_pk: WorldArmPkDto? = null,
 )
 
 @Serializable

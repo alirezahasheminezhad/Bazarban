@@ -16,6 +16,7 @@ import ir.bazarban.app.data.MarketRepository
 import ir.bazarban.app.data.ProductKey
 import ir.bazarban.app.data.ProductState
 import ir.bazarban.app.data.RateResult
+import ir.bazarban.app.data.WorldDto
 import ir.bazarban.app.data.computeRate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -55,6 +56,10 @@ class MarketViewModel(app: Application) : AndroidViewModel(app) {
     var fxSettings by mutableStateOf(fxStore.loadSettings())
         private set
 
+    /** قیمت مرجع جهانی برای صفحه‌ی «قیمت جهانی» (فقط نمایش). */
+    var worldData by mutableStateOf<WorldDto?>(null)
+        private set
+
     val turmeric = ProductState(ProductKey.TURMERIC, defaultPrice = 1800.0)
     val pepper = ProductState(ProductKey.PEPPER, defaultPrice = 7000.0)
 
@@ -87,6 +92,7 @@ class MarketViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 baseRate = rate
                 fxData = data.fx
+                worldData = data.world
                 recomputeRate()
                 turmeric.setAutoPrice(price)
                 data.pepper_usd_per_ton?.takeIf { it > 0 }?.let { p ->

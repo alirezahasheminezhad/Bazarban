@@ -44,6 +44,7 @@ import ir.bazarban.app.ui.DashboardScreen
 import ir.bazarban.app.ui.FxScreen
 import ir.bazarban.app.ui.LockScreen
 import ir.bazarban.app.ui.ProductScreen
+import ir.bazarban.app.ui.WorldScreen
 import ir.bazarban.app.ui.isUnlocked
 import ir.bazarban.app.ui.theme.BazarbanTheme
 import kotlinx.coroutines.launch
@@ -121,7 +122,7 @@ class MainActivity : ComponentActivity() {
                                         Tab.TURMERIC -> ProductScreen(viewModel.turmeric, viewModel)
                                         Tab.PEPPER -> ProductScreen(viewModel.pepper, viewModel)
                                         Tab.FX -> FxScreen(viewModel)
-                                        Tab.WORLD -> ComingSoon("قیمت جهانی")
+                                        Tab.WORLD -> WorldScreen(viewModel)
                                         Tab.HISTORY_FULL -> ComingSoon("تاریخچه کامل")
                                     }
                                 }
