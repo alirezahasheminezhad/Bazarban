@@ -4,7 +4,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -42,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import ir.bazarban.app.data.ProductKey
 import ir.bazarban.app.ui.DashboardScreen
 import ir.bazarban.app.ui.FxScreen
+import ir.bazarban.app.ui.HistoryScreen
 import ir.bazarban.app.ui.LockScreen
 import ir.bazarban.app.ui.ProductScreen
 import ir.bazarban.app.ui.WorldScreen
@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity() {
                                         Tab.PEPPER -> ProductScreen(viewModel.pepper, viewModel)
                                         Tab.FX -> FxScreen(viewModel)
                                         Tab.WORLD -> WorldScreen(viewModel)
-                                        Tab.HISTORY_FULL -> ComingSoon("تاریخچه کامل")
+                                        Tab.HISTORY_FULL -> HistoryScreen()
                                     }
                                 }
                             }
@@ -141,11 +141,4 @@ private fun iconFor(t: Tab) = when (t) {
     Tab.FX -> Icons.Default.SwapHoriz
     Tab.WORLD -> Icons.Default.Public
     Tab.HISTORY_FULL -> Icons.Default.List
-}
-
-@androidx.compose.runtime.Composable
-private fun ComingSoon(name: String) {
-    Column(Modifier.padding(16.dp)) {
-        Text("بخش «$name» به‌زودی در همین اپ اضافه می‌شود.")
-    }
 }

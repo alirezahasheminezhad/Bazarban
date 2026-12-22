@@ -63,6 +63,19 @@ fun formatJalaliDateShort(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault
 
 private fun faNum(n: Int): String = n.toString().map { c -> if (c in '0'..'9') "۰۱۲۳۴۵۶۷۸۹"[c - '0'] else c }.joinToString("")
 
+/** فقط «y/m/d» شمسی با ارقام فارسی؛ برای جدول‌های ابزار تاریخچه‌ی کامل. */
+fun formatJalaliNumeric(epochMillis: Long, zone: ZoneId = ZoneId.of("Asia/Tehran")): String {
+    val zdt = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(epochMillis), zone)
+    val j = gregorianToJalali(zdt.year, zdt.monthValue, zdt.dayOfMonth)
+    return "${faNum(j.year)}/${faNum(j.month).padStart(2, '۰')}/${faNum(j.day).padStart(2, '۰')}"
+}
+
+/** ساعت:دقیقه به وقت تهران با ارقام فارسی. */
+fun formatTehranTime(epochMillis: Long, zone: ZoneId = ZoneId.of("Asia/Tehran")): String {
+    val zdt = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(epochMillis), zone)
+    return "${faNum(zdt.hour).padStart(2, '۰')}:${faNum(zdt.minute).padStart(2, '۰')}"
+}
+
 /** معادل jd(iso) در نسخه‌ی وب: «۱۴۰۵/۰۸/۳۰ (۳ روز قبل)» برای کارت‌های قیمت جهانی. */
 fun formatWorldDateLabel(isoDate: String?, zone: ZoneId = ZoneId.of("Asia/Tehran")): String {
     if (isoDate.isNullOrBlank()) return ""
