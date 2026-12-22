@@ -87,7 +87,7 @@ class HistoryApi(context: Context) {
             val result = get(path, params + mapOf("limit" to pageSize.toString(), "offset" to offset.toString()))
             if (result !is HistResult.Success) return result
             val rows = (result.json[rowsKey] as? JsonArray) ?: JsonArray(emptyList())
-            allRows += rows
+            allRows.addAll(rows) // JsonArray خودش JsonElement است؛ += مبهم می‌شود
             total = result.json["total"]?.jsonPrimitive?.intOrNull ?: total
             onProgress?.invoke(allRows.size, total)
             if (rows.size < pageSize || (total != null && allRows.size >= total)) break
