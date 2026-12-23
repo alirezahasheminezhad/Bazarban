@@ -138,7 +138,9 @@ function render(st) {
       const ch = (p[p.length - 1].c ?? p[p.length - 1].v) / (p[0].o ?? p[0].v) * 100 - 100;
       const stats = [['میانگین', fa(avg, d)], ['تغییر در بازه', tag(p.length > 1 ? ch : null) || '—'], ['کمترین', fa(lo, d)], ['بیشترین', fa(hi, d)]]
         .map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('');
-      const rows = [...p].reverse().map((x, i, a) => {
+      const max = window.BZB_APP ? st.max : Infinity;  // اپ: اول ۳۰ ردیف
+      const rows = [...p].reverse().slice(0, max + 1).map((x, i, a) => {
+        if (i === max) return '';
         const prev = a[i + 1], cur = x.c ?? x.v, c = prev ? (cur / (prev.c ?? prev.v) - 1) * 100 : null;
         const day = F_NUM.format(dateOf(x.k)), wd = F_LONG.format(dateOf(x.k)).split(' ')[0];
         const det = detail(x, d), btn = det ? ' has' : '', exp = det ? 'aria-expanded="false"' : '', more = det ? '<i>منابع ▾</i>' : '';
@@ -146,7 +148,8 @@ function render(st) {
         return `<button class="hx-row${btn}" ${exp}><span class="d">${day}<small>${wd}</small>${more}</span><span class="v">${fa(x.v, d)}</span>
           <span class="s"><span>کف ${fa(x.lo, d)}</span><span>سقف ${fa(x.hi, d)}</span><span>پایانی ${fa(x.c, d)}</span><span>${fa(x.n)} نمونه</span>${tag(c)}</span></button>${det}`;
       }).join('');
-      const list = st.t ? table(p, r, d) : `<div class="hx-list">${rows}</div>`;
+      const more = p.length > max ? `<div class="hx-seg"><button data-more>ردیف‌های بیشتر</button></div>` : '';
+      const list = st.t ? table(p.slice(-max), r, d) + more : `<div class="hx-list">${rows}</div>${more}`;
       const first = Object.keys(h.days || {}).sort()[0];
       body = `<div class="hx-st">${stats}</div>${p.length > 1 ? chart(p, d) : ''}${list}
         <div class="hx-note">واحد: ${meta[2]} · تقویم شمسی و ساعت تهران · ${r === 'h' ? 'آخرین قیمت هر ساعت (جزئیات منابع ۳ روز اخیر)' : 'قیمت هر روز = میانگین همه‌ی نمونه‌های آن روز؛ روی هر روز بزنید تا کف و سقف هر منبع را ببینید'}${first ? ` · آرشیو از ${F_NUM.format(dateOf(first))}` : ''}</div>`;
@@ -157,23 +160,28 @@ function render(st) {
 
 async function load(st) {
   try {
-    const res = await fetch(`${SRC}?_=${Math.floor(Date.now() / 60000)}`, { cache: 'no-store' });
-    if (!res.ok) throw 0;
-    st.h = await res.json(); st.failed = false;
-    try { localStorage.setItem('hx_cache', JSON.stringify(st.h)); } catch {}
-  } catch { st.failed = true; }
+    let h;
+    if (window.bzbGet) h = await window.bzbGet('data/price_history.json');  // اپ: دو مسیر، مهلت ۸ ثانیه، ETag
+    else { const res = await fetch(`${SRC}?_=${Math.floor(Date.now() / 60000)}`, { cache: 'no-store' }); if (!res.ok) throw 0; h = await res.json(); }
+    const text = JSON.stringify(h);
+    st.failed = false;
+    if (text === JSON.stringify(st.h)) return;  // چیزی عوض نشده: ردیف‌های باز بسته نشوند
+    st.h = h;
+    try { localStorage.setItem('hx_cache', text); } catch {}
+  } catch { st.failed = true; if (st.h) return; }
   render(st);
 }
 
 function mount(el) {
   if (!document.getElementById('hx-css')) { const s = document.createElement('style'); s.id = 'hx-css'; s.textContent = css; document.head.append(s); }
   el.classList.add('hx');
-  const st = { el, h: lsGet(), m: 'usd', r: '30', failed: false };
+  const st = { el, h: lsGet(), m: 'usd', r: '30', failed: false, max: 30, reload: () => load(st) };
   el.addEventListener('click', e => {
     const row = e.target.closest('.hx-row.has');
     if (row) { const det = row.nextElementSibling, open = det.hidden; det.hidden = !open; row.setAttribute('aria-expanded', open); row.querySelector('i').textContent = open ? 'منابع ▴' : 'منابع ▾'; return; }
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.m) st.m = b.dataset.m; else if (b.dataset.r) st.r = b.dataset.r; else if ('t' in b.dataset) st.t = !st.t; else return;
+    if (b.dataset.m) st.m = b.dataset.m; else if (b.dataset.r) st.r = b.dataset.r; else if ('t' in b.dataset) st.t = !st.t; else if ('more' in b.dataset) st.max += 30; else return;
+    if (!('more' in b.dataset)) st.max = 30;
     render(st);
   });
   el.addEventListener('change', e => { if ('w' in e.target.dataset && e.target.value) { st.m = e.target.value; render(st); } });

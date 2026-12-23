@@ -4,6 +4,16 @@
 (() => {
 const API = 'https://bazarban-history.ezaccess14ea188.workers.dev';
 const TOK_KEY = 'bazarban_hist_token';
+const PAGE = window.BZB_APP ? 30 : 100;
+/* اپ: آخرین پاسخ هر درخواست نگه داشته می‌شود تا صفحه فوراً دیده شود و پشت صحنه تازه شود */
+const CKEY = 'bzb_hxf_cache';
+let cache = {}; try { cache = JSON.parse(localStorage.getItem(CKEY)) || {}; } catch {}
+function remember(k, text) {
+  if (text.length > 150000) return;
+  delete cache[k]; cache[k] = text;
+  Object.keys(cache).slice(0, -30).forEach(x => delete cache[x]);
+  try { localStorage.setItem(CKEY, JSON.stringify(cache)); } catch { cache = {}; }
+}
 
 const css = `
 .hxf{display:grid;gap:14px;font-family:inherit;color:var(--ink)}
@@ -221,10 +231,19 @@ function mount(el) {
   const showErr = m => { const e = $('#hxf-err'); e.hidden = !m; e.textContent = m || ''; };
   const getTok = () => { try { return localStorage.getItem(TOK_KEY) || ''; } catch { return ''; } };
   const setTok = t => { try { localStorage.setItem(TOK_KEY, t); } catch {} };
-  const clearTok = () => { try { localStorage.removeItem(TOK_KEY); } catch {} };
+  const clearTok = () => { cache = {}; try { localStorage.removeItem(TOK_KEY); localStorage.removeItem(CKEY); } catch {} };
 
   /* ---------- API (رمز ورود دقیقاً مثل الگوی رمز مدیر در index.html: prompt یک‌بار، پاک‌کردن و پرسش دوباره روی 403) ---------- */
-  async function api(path, params = {}, retried) {
+  let reading = false, used = [];
+  const keyOf = (path, p) => { const q = { ...p }; if ('from' in q || 'to' in q) { delete q.from; delete q.to; q.range = S.preset === 'custom' ? S.from + '-' + S.to : S.preset; } return path + JSON.stringify(q); };
+  /* fresh: خروجی اکسل همیشه از سرور می‌گیرد، نه از حافظه */
+  async function api(path, params = {}, fresh) {
+    if (!window.BZB_APP || fresh) return net(path, params);
+    const k = keyOf(path, params);
+    if (reading && cache[k]) { used.push({ k, path, params }); return JSON.parse(cache[k]); }
+    const j = await net(path, params); remember(k, JSON.stringify(j)); return j;
+  }
+  async function net(path, params = {}, retried) {
     const qs = new URLSearchParams(params).toString(), url = API + path + (qs ? '?' + qs : '');
     for (let n = 0; n < 2; n++) {
       const c = new AbortController(), t = setTimeout(() => c.abort(), 25000);
@@ -237,7 +256,7 @@ function mount(el) {
           const nt = (prompt('توکن ورود نادرست است؛ دوباره وارد کنید:') || '').trim();
           if (!nt) throw new Error('توکن وارد نشد.');
           setTok(nt); S.token = nt;
-          return api(path, params, true);
+          return net(path, params, true);
         }
         if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
         return j;
@@ -248,9 +267,9 @@ function mount(el) {
       } finally { clearTimeout(t); }
     }
   }
-  async function pageAll(path, params, key = 'rows', size = 1000, cb) {
+  async function pageAll(path, params, key = 'rows', size = PAGE0, cb) {
     let off = 0, out = [], total = null;
-    for (;;) { const j = await api(path, { ...params, limit: size, offset: off }); out = out.concat(j[key] || []); total = j.total ?? total; if (cb) cb(out.length, total); if (!(j[key] || []).length || (j[key] || []).length < size || (total != null && out.length >= total)) break; off += size; }
+    for (;;) { const j = await api(path, { ...params, limit: size, offset: off }, true); out = out.concat(j[key] || []); total = j.total ?? total; if (cb) cb(out.length, total); if (!(j[key] || []).length || (j[key] || []).length < size || (total != null && out.length >= total)) break; off += size; }
     return { rows: out, total };
   }
   const nm = id => NAMES[id] || ((S.meta && S.meta.items.find(i => i.id === id)) || {}).name || id;
@@ -337,7 +356,7 @@ function mount(el) {
       $('#hxf-stats').innerHTML = statsHtml(pts, id); $('#hxf-cinfo').textContent = pts.length ? `${fa(pts.length)} نقطه · ${b === 'raw' ? 'هر ثبت' : b === 'hour' ? 'میانگین ساعتی' : 'میانگین روزانه'}` : ''; chart($('#hxf-chart'), sers, id);
     } catch (e) { $('#hxf-chart').innerHTML = ''; showErr(e.message); }
     try {
-      const size = 100, off = S.page * size;
+      const size = PAGE, off = S.page * size;
       if (S.bucket === 'raw') {
         const j = await api('/matrix', { item: id, from: r.from, to: r.to, order: S.order, limit: size, offset: off }); $('#hxf-tinfo').textContent = `کل: ${fa(j.total)} ثبت`;
         const rows = j.rows, cols = j.sources;
@@ -351,7 +370,7 @@ function mount(el) {
   }
 
   async function viewFinal() {
-    const r = range(), b = S.finBucket === 'raw' ? 'raw' : S.finBucket, size = 100;
+    const r = range(), b = S.finBucket === 'raw' ? 'raw' : S.finBucket, size = PAGE;
     V().innerHTML = `<div class="hxf-panel">${rangeBar('')}<div class="hxf-row"><span class="hxf-lbl">جدول</span><div class="hxf-seg" id="hxf-bk"><button data-b="raw" class="${b === 'raw' ? 'on' : ''}">هر ثبت</button><button data-b="hour" class="${b === 'hour' ? 'on' : ''}">ساعتی</button><button data-b="day" class="${b === 'day' ? 'on' : ''}">روزانه</button></div><span class="hxf-sp"></span><button class="hxf-btn sm" id="hxf-ordB">${S.order === 'desc' ? 'جدیدترین بالا' : 'قدیمی‌ترین بالا'}</button><button class="hxf-btn sm p" id="hxf-xl">اکسل</button><button class="hxf-btn sm" id="hxf-cs">CSV</button></div></div><div id="hxf-stats"></div>
       <div class="hxf-panel"><h2>نمودار نرخ نهایی بازاربان و چهار برآورد</h2><div class="hxf-chartbox" id="hxf-chart"></div></div><div class="hxf-panel"><h2>جدول دقیق <span class="hxf-lbl" id="hxf-tinfo"></span></h2><div id="hxf-tbl"><div class="hxf-empty"><span class="hxf-spinner"></span></div></div>
       <p class="hxf-lbl" style="margin-top:8px">نرخ نهایی = میانگین ۴ برآورد (دلار مستقیم، تتر مستقیم، دلار از درهم، دلار از بیت‌کوین) پس از حذف برآوردی که بیش از ۵٪ از میانه فاصله دارد؛ همان فرمول ربات.</p></div>`;
@@ -375,7 +394,7 @@ function mount(el) {
   }
 
   async function viewSpice() {
-    const r = range(), size = 100, K = [['t_usd', 'زردچوبه (دلار/تن)', '#fbbf24'], ['p_usd', 'فلفل سیاه (دلار/تن)', '#a78bfa'], ['usd_toman', 'دلار تومان مبنای محاسبه', 'var(--acc)']];
+    const r = range(), size = PAGE, K = [['t_usd', 'زردچوبه (دلار/تن)', '#fbbf24'], ['p_usd', 'فلفل سیاه (دلار/تن)', '#a78bfa'], ['usd_toman', 'دلار تومان مبنای محاسبه', 'var(--acc)']];
     V().innerHTML = `<div class="hxf-panel">${rangeBar('')}<div class="hxf-row"><div class="hxf-chips" id="hxf-sk">${K.map(([k, n]) => `<button class="hxf-chip ${S.spiceKey === k ? 'on' : ''}" data-k="${k}">${n}</button>`).join('')}</div><span class="hxf-sp"></span><button class="hxf-btn sm" id="hxf-ordB">${S.order === 'desc' ? 'جدیدترین بالا' : 'قدیمی‌ترین بالا'}</button><button class="hxf-btn sm p" id="hxf-xl">اکسل</button><button class="hxf-btn sm" id="hxf-cs">CSV</button></div></div><div id="hxf-stats"></div>
       <div class="hxf-panel"><h2>نمودار</h2><div class="hxf-chartbox" id="hxf-chart"></div></div><div class="hxf-panel"><h2>جدول دقیق <span class="hxf-lbl" id="hxf-tinfo"></span></h2><div id="hxf-tbl"><div class="hxf-empty"><span class="hxf-spinner"></span></div></div><p class="hxf-lbl" style="margin-top:8px">قیمت NCDEX هند به روپیه است و با نرخ INR→USD به دلار/تن تبدیل می‌شود.</p></div>`;
     bindRange(render); $('#hxf-sk').onclick = e => { const k = e.target.dataset.k; if (k) { S.spiceKey = k; render(); } }; $('#hxf-ordB').onclick = () => { S.order = S.order === 'desc' ? 'asc' : 'desc'; S.page = 0; render(); };
@@ -429,7 +448,7 @@ function mount(el) {
   }
 
   async function viewWorld() {
-    const r = range(), size = 100;
+    const r = range(), size = PAGE;
     V().innerHTML = `<div class="hxf-panel">${rangeBar('')}<div class="hxf-row"><div class="hxf-seg" id="hxf-ws">${[['avg', 'همه'], ['arm_pk', 'پاکستان (ARM)'], ['govi', 'سریلانکا (Govi)']].map(([k, l]) => `<button data-w="${k}" class="${S.worldSrc === k ? 'on' : ''}">${l}</button>`).join('')}</div><input id="hxf-wq" placeholder="جستجو در کالا و بازار" value="${esc(S.q)}" style="min-width:200px"><span class="hxf-sp"></span><button class="hxf-btn sm p" id="hxf-xl">اکسل</button></div></div><div class="hxf-panel"><div id="hxf-tbl"><div class="hxf-empty"><span class="hxf-spinner"></span></div></div><p class="hxf-lbl" style="margin-top:8px">هر قیمت فقط یک‌بار (اولین باری که دیده شد) ذخیره می‌شود؛ تغییر قیمت یعنی ردیف جدید.</p></div>`;
     bindRange(render); $('#hxf-ws').onclick = e => { const k = e.target.dataset.w; if (k) { S.worldSrc = k; S.page = 0; render(); } };
     $('#hxf-xl').onclick = async () => { try { download(xlsx([await worldSheet(r)]), `bazarban-world_${stamp()}.xlsx`); } catch (e) { toast(e.message, 1); } };
@@ -447,9 +466,21 @@ function mount(el) {
     bindRange(render); $('#hxf-all').onclick = exportAll;
   }
 
+  let seq = 0;
   async function render() {
     showErr(''); nav(); const m = S.meta; if (!m) return;
-    try { ({ rates: viewRates, final: viewFinal, spice: viewSpice, snap: viewSnap, src: viewSrc, world: viewWorld, export: viewExport })[S.tab](); } catch (e) { showErr(e.message); }
+    const view = { rates: viewRates, final: viewFinal, spice: viewSpice, snap: viewSnap, src: viewSrc, world: viewWorld, export: viewExport }[S.tab];
+    const mine = ++seq; used = []; reading = true;
+    try { await view(); } catch (e) { showErr(e.message); }
+    if (mine !== seq) return;
+    reading = false;
+    const shownFromCache = used; used = [];
+    if (!shownFromCache.length) return;
+    // تازه‌سازی پشت صحنه؛ فقط اگر پاسخ عوض شده بود دوباره رسم می‌شود
+    try {
+      const changed = await Promise.all(shownFromCache.map(async ({ k, path, params }) => { const old = cache[k], text = JSON.stringify(await net(path, params)); remember(k, text); return text !== old; }));
+      if (mine === seq && changed.includes(true)) { reading = true; await view(); if (mine === seq) reading = false; }
+    } catch (e) { if (mine === seq) showErr('نمایش داده‌ی ذخیره‌شده · ' + e.message); }
   }
 
   async function boot() {
@@ -460,7 +491,10 @@ function mount(el) {
       setTok(t); S.token = t;
     }
     try {
-      const m = await api('/meta'); S.meta = m;
+      used = []; reading = true;
+      const m = await api('/meta'); S.meta = m; reading = false;
+      if (used.length) net('/meta').then(x => remember(keyOf('/meta', {}), JSON.stringify(x))).catch(e => showErr(e.message));
+      used = [];
       const c = m.counts, ago = m.kv.last_ingest ? Math.round((Date.now() - new Date(m.kv.last_ingest)) / 6e4) : null, srcFirst = (m.sources || []).map(x => x.first_ts).sort()[0];
       $('#hxf-h2').innerHTML = `از ${fa(jDate(c.fxagg.a))} تا ${fa(jDate(c.fxagg.b))} · ${fa(c.fxagg.n)} ثبت میانگین ارز، ${fa(c.final.n)} ثبت نرخ نهایی، ${fa(c.spice.n)} ثبت ادویه${srcFirst ? ` · جزئیات هر منبع از ${fa(jDate(srcFirst))} ${fa(jTime(srcFirst).slice(0, 5))}` : ''}`;
       const st = $('#hxf-st'), bad = m.kv.last_error; st.style.setProperty('--c', bad ? 'var(--down,#c8243f)' : ago != null && ago < 30 ? 'var(--up,#087a4f)' : '#9a5b05'); st.innerHTML = `<i class="hxf-dot"></i>${ago == null ? 'در انتظار اولین ثبت' : 'آخرین ثبت ' + fa(ago) + ' دقیقه پیش'}`; if (bad) st.title = bad;

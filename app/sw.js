@@ -1,6 +1,6 @@
 // shortcut: فقط پوسته‌ی برنامه کش می‌شود (داده‌ی قیمت در localStorage نگه‌داری می‌شود)؛ با تغییر فایل‌ها نسخه VER را بالا ببرید.
-const VER = 'bzb-app-v3';
-const SHELL = ['./', 'index.html', 'history.js', 'manifest.webmanifest', 'fonts/Vazirmatn.woff2', 'icons/icon-192.png', 'icons/icon-512.png'];
+const VER = 'bzb-app-v4';
+const SHELL = ['./', 'index.html', 'history.js', 'history-full.js', 'manifest.webmanifest', 'fonts/Vazirmatn.woff2', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(VER).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(

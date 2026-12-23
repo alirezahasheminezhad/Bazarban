@@ -179,6 +179,18 @@ nav.tabs svg.i{width:19px;height:19px}
 .opt{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line);min-height:56px}
 .opt:last-child{border-bottom:0}
 .opt p{font-size:12px;color:var(--mute)}
+/* ۹ — حس لمسی، اسکلتون، کشیدن برای تازه‌سازی */
+.card.prod,.row,.seg button,nav.tabs button,.btn,.ibtn{transition:transform .12s,background-color .12s,opacity .12s}
+.card.prod:active{transform:scale(.985)}
+.row:active,.seg button:active{background:var(--surface2);transform:scale(.99)}
+nav.tabs button:active{transform:scale(.92)}
+.sk{border-radius:var(--r);height:96px;background:linear-gradient(100deg,var(--surface) 30%,var(--surface2) 50%,var(--surface) 70%) 0 0/300% 100%;animation:sk 1.1s linear infinite}
+.sk.tall{height:190px}
+@keyframes sk{to{background-position:-150% 0}}
+#ptr{position:fixed;top:calc(env(safe-area-inset-top) + 8px);left:50%;z-index:40;width:40px;height:40px;margin-left:-20px;border-radius:50%;display:grid;place-items:center;background:var(--surface);color:var(--acc);box-shadow:var(--shadow);opacity:0;transform:translateY(-60px);pointer-events:none}
+#ptr.go{opacity:1;transform:translateY(8px);transition:transform .15s}
+#ptr.go svg{animation:spin 1s linear infinite}
+.opt input.inp{width:92px;flex:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -204,6 +216,7 @@ nav.tabs svg.i{width:19px;height:19px}
 </header>
 <a id="upd" class="updbar" href="https://github.com/alirezahasheminezhad/Bazarban/releases/tag/android-latest" target="_blank" rel="noopener" hidden>🔔 نسخه‌ی جدید برنامه آمده است؛ برای دانلود از گیت‌هاب بزنید</a>
 
+<div id="ptr" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></div>
 <main id="view" aria-live="polite"></main>
 
 <nav class="tabs" aria-label="بخش‌ها">
@@ -215,6 +228,7 @@ nav.tabs svg.i{width:19px;height:19px}
   <button data-tab="set"><span class="pill"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span>تنظیمات</button>
 </nav>
 
+<script>window.BZB_APP=true;</script>
 <script src="history.js"></script>
 <script src="history-full.js"></script>
 <script>
@@ -264,6 +278,7 @@ function applyTheme(){
   document.documentElement.dataset.resolved = dark?'dark':'light';
   $('#metaTheme').content = dark?'#020617':'#f3f5fa';
   $('#btnTheme').innerHTML = ICON[theme==='auto'?'auto':dark?'moon':'sun'];
+  window.BZB?.setBars(dark?'#020617':'#f3f5fa', !dark);
 }
 mq.addEventListener('change',applyTheme);
 const THEMES=['auto','light','dark'], THEME_FA={auto:'خودکار (طبق گوشی)',light:'روشن',dark:'تیره'};
@@ -282,17 +297,52 @@ function fxSettings(raw){
   const f=raw?.aed_factor; if(typeof f==='number' && f>=3 && f<=4.5) s.aed_factor=f;
   return s;
 }
+const MIRROR='https://bazarban-data.ezaccess14ea188.workers.dev/';
+/* دو مسیر هم‌زمان؛ هر کدام زودتر جواب داد برنده است و دیگری لغو می‌شود. مهلت ۸ ثانیه.
+   cache:'no-cache' یعنی مرورگر با ETag می‌پرسد و فقط فایلِ عوض‌شده دوباره دانلود می‌شود. */
+function bzbGet(path, ms=8000){
+  const ctl=[];
+  return Promise.any([RAW+path, MIRROR+path].map(async (url,i)=>{
+    const c=ctl[i]=new AbortController(), t=setTimeout(()=>c.abort(),ms);
+    try{
+      const r=await fetch(url,{cache:'no-cache',signal:c.signal});
+      if(!r.ok) throw new Error(r.status);
+      const j=await r.json();
+      ctl.forEach((o,k)=>{ if(k!==i) o.abort(); });
+      return j;
+    } finally { clearTimeout(t); }
+  }));
+}
+window.bzbGet=bzbGet;
+const stamp = d => Date.parse(pubAt(d)) || 0;
+let dataKey='';
+function takeConfig(c){
+  S.cfg=c; if(Array.isArray(c.off)){ S.off=new Set(c.off); lsSet('bzb_off',c.off); } S.fx=fxSettings(c.fx); lsSet('bzb_fx',S.fx); lsSet('bzb_cfg',c);
+}
 async function load(){
   if(S.loading) return; S.loading=true; $('#btnRefresh').classList.add('spin');
+  // هر فایل جدا: کندی یا خرابی یکی جلوی دیگری را نمی‌گیرد
+  const [d,c] = await Promise.allSettled([bzbGet('data/data.json'), bzbGet('main/config.json')]);
+  S.online = d.status==='fulfilled';
+  // مسیر کندتر ممکن است نسخه‌ی قدیمی‌تر بدهد؛ داده هیچ‌وقت عقب نمی‌رود
+  if(S.online && (!S.data || stamp(d.value)>=stamp(S.data))){ S.data=d.value; lsSet('bzb_data',trimData(d.value)); }
+  if(c.status==='fulfilled') takeConfig(c.value);
+  S.loading=false; $('#btnRefresh').classList.remove('spin'); $('#ptr').classList.remove('go');
+  changed();
+}
+/* فقط وقتی داده یا تنظیمات واقعاً عوض شده صفحه دوباره ساخته می‌شود */
+function changed(){
+  const key=JSON.stringify([S.data?.updated, S.data&&pubAt(S.data), S.data?.fx?.updated, S.cfg, !!S.data||S.online]);
+  if(key===dataKey) return updateStatus();
+  dataKey=key; render(true); window.BZB?.refreshWidgets();
+}
+/* بار اول بعد از نصب: آخرین قیمتی که موقع ساخت APK داخل برنامه گذاشته شده */
+async function loadSeed(){
+  if(S.data) return;
   try{
-    const [d,c] = await Promise.all([
-      fetch(RAW+'data/data.json?_='+Date.now(),{cache:'no-store'}).then(r=>{ if(!r.ok) throw 0; return r.json(); }),
-      fetch(RAW+'main/config.json?_='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)
-    ]);
-    S.data=d; S.online=true; lsSet('bzb_data',trimData(d));
-    if(c){ S.cfg=c; if(Array.isArray(c.off)){ S.off=new Set(c.off); lsSet('bzb_off',c.off); } S.fx=fxSettings(c.fx); lsSet('bzb_fx',S.fx); lsSet('bzb_cfg',c); }
-  }catch{ S.online=false; }
-  S.loading=false; $('#btnRefresh').classList.remove('spin'); render();
+    const [d,c]=await Promise.all([fetch('seed-data.json').then(r=>r.json()), fetch('seed-config.json').then(r=>r.json())]);
+    if(!S.data){ S.data=d; if(!S.cfg) takeConfig(c); changed(); }
+  }catch{}
 }
 const trimData = d => ({...d, history:(d.history||[]).slice(-60)});  // کش سبک برای حافظه گوشی
 $('#btnRefresh').onclick = load;
@@ -351,7 +401,7 @@ const PRODUCTS={t:{name:'زردچوبه قلم',short:'زردچوبه',field:'us
 const defCalc=k=>{ const c=S.cfg?.products?.[k]; return c?{tons:c.tons,cnt:c.cnt,oon:c.oon,opct:c.opct,ofix:c.ofix,costs:c.costs.map(x=>({...x}))}:{tons:25,cnt:1,oon:1,opct:10,ofix:0,costs:newCosts()}; };
 let CALC = lsGet('bzb_calc',null) || {t:defCalc('t'),b:defCalc('b')};
 let calcKey = 't';
-const saveCalc=()=>lsSet('bzb_calc',CALC);
+const saveCalc=()=>{ lsSet('bzb_calc',CALC); window.BZB?.setCalc(JSON.stringify(CALC)); };
 
 function model(c,price,rate){
   const wt=c.tons*c.cnt, goods=price*wt;
@@ -372,7 +422,7 @@ function spark(vals,color='#fff',fill=true){
   const mn=Math.min(...v), mx=Math.max(...v), W=300, H=54, p=4, rg=(mx-mn)||1;
   const pts=v.map((y,i)=>[p+i*(W-2*p)/(v.length-1), H-p-(y-mn)/rg*(H-2*p)]);
   const line=pts.map(([x,y],i)=>(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)).join('');
-  const id='g'+Math.random().toString(36).slice(2,7);
+  const id='g'+color.replace(/\W/g,'');
   return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${fill?`<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".32"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><path d="${line}L${W-p} ${H}L${p} ${H}Z" fill="url(#${id})"/>`:''}<path d="${line}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
 }
 const chg = (a,b)=> a&&b ? (a/b-1)*100 : null;
@@ -408,7 +458,7 @@ function fxRow(it,i){
   const unit=it.unit?` ${esc(it.unit)}`:'';
   const tag = it.conf==null?'':`<span class="tag ${it.conf>=90?'up':it.conf>=70?'wn':'dn'}">اطمینان ${fa(it.conf)}٪</span>`;
   const sub=`${fa(it.k??it.sources.length)} از ${fa(it.n??it.sources.length)} منبع`;
-  return `<button class="row" data-fx="${i}" aria-expanded="false"><span class="nm">${esc(it.name)}<small>${sub} ${tag}</small></span><span class="vl"><span class="num">${fa(it.avg,it.unit?2:0)}</span><small>${it.unit?esc(it.unit):'تومان'}</small></span></button>`;
+  return `<button class="row" data-fx="${i}" data-id="${esc(it.id)}" aria-expanded="false"><span class="nm">${esc(it.name)}<small>${sub} ${tag}</small></span><span class="vl"><span class="num">${fa(it.avg,it.unit?2:0)}</span><small>${it.unit?esc(it.unit):'تومان'}</small></span></button>`;
 }
 function fxDetail(it){
   return `<div class="srcs">${it.sources.map(s=>`<div class="${s.ok===false?'bad':''}"><span><span class="num">${fa(s.v,it.unit?2:0)}</span></span><span dir="ltr">${esc(s.s)}${s.ok===false?' · ناهمخوان':''}</span></div>`).join('')}</div>`;
@@ -446,7 +496,7 @@ function fourRows(r){
 }
 function viewHome(){
   const d=S.data, ri=rateInfo();
-  if(!d||!ri) return `<div class="card empty">${S.online?'در حال دریافت قیمت‌ها…':'اتصال برقرار نشد. اینترنت را بررسی کنید و دکمه به‌روزرسانی را بزنید.'}</div>`;
+  if(!d||!ri) return S.online?'<div class="sk tall"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div>':'<div class="card empty">اتصال برقرار نشد. اینترنت را بررسی کنید و دکمه به‌روزرسانی را بزنید.</div>';
   const h=(d.history||[]).filter(x=>x.r>0), r0=h[0]?.r, c=chg(ri.rate,r0);
   const items=fxItems(), by=Object.fromEntries(items.map(i=>[i.id,i]));
   const red = ri.res.dropped.length?`<div class="redbar">🔴 ${ri.res.dropped.map(k=>FXN[k]).join('، ')} بیش از ۵٪ با بقیه اختلاف داشت و از میانگین حذف شد.</div>`:'';
@@ -526,6 +576,9 @@ const viewHistFull=()=>'<div id="hxfSlot"></div>';
 
 function viewSet(){
   return `<section class="sec"><h2>ظاهر</h2><div class="card"><div class="seg" style="box-shadow:none;background:transparent" role="group" aria-label="تم">${THEMES.map(t=>`<button data-th="${t}" aria-pressed="${t===theme}">${THEME_FA[t]}</button>`).join('')}</div></div></section>
+  ${window.BZB?`<section class="sec"><h2>اعلان جهش قیمت<small>دلار، طلا، سکه، زردچوبه، فلفل</small></h2><div class="card">
+    <div class="opt"><div><b>اعلان در گوشی</b><p>تقریباً هر ۱۵ دقیقه بررسی می‌شود، حتی وقتی برنامه بسته است</p></div><label class="sw"><input type="checkbox" id="alOn" ${alerts.on?'checked':''} aria-label="اعلان جهش قیمت"></label></div>
+    <div class="opt"><div><b>حداقل تغییر (درصد)</b><p>نسبت به آخرین اعلان</p></div><input class="inp" id="alPct" inputmode="decimal" value="${fa(alerts.pct,1)}" aria-label="درصد تغییر"></div></div></section>`:''}
   <section class="sec"><h2>داده</h2><div class="card">
     <div class="opt"><div><b>آخرین به‌روزرسانی قیمت</b><p>${S.data?.updated?ago(pubAt(S.data))+' · ساعت '+clock(S.data.updated):'—'}</p></div><button class="btn ghost" id="setRefresh">به‌روزرسانی</button></div>
     <div class="opt"><div><b>منبع داده</b><p dir="ltr" style="text-align:start">github.com/alirezahasheminezhad/Bazarban</p></div></div>
@@ -540,17 +593,36 @@ function updateStatus(){
   const fresh=d?.updated && (Date.now()-new Date(pubAt(d)))<45*6e4;
   s.innerHTML=d?.updated?`<span class="status"><span class="dot ${!S.online?'off':fresh?'':'stale'}"></span>${S.online?ago(pubAt(d))+' · '+clock(d.updated):'آفلاین · داده ذخیره‌شده'}</span>`:'';
 }
-function render(){
+let shown={tab:null,src:[]}, openFx=null;
+/* refresh=true: همان تب است؛ فقط بخش‌هایی که عوض شده‌اند جایگزین می‌شوند (بدون پرش و بدون بستن ردیف‌ها) */
+function render(refresh){
   updateStatus();
   document.querySelectorAll('nav.tabs button').forEach(b=>{ if(b.dataset.tab===tab) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
-  const v={home:viewHome,calc:viewCalc,market:viewMarket,hist:viewHist,histfull:viewHistFull,set:viewSet}[tab]();
-  $('#view').innerHTML=`<div class="view">${v}</div>`;
+  const html={home:viewHome,calc:viewCalc,market:viewMarket,hist:viewHist,histfull:viewHistFull,set:viewSet}[tab]();
+  const same = refresh===true && shown.tab===tab;
+  if(same && (tab==='hist'||tab==='histfull')) return;  // این دو خودشان داده می‌گیرند
+  const tpl=document.createElement('template'); tpl.innerHTML=html;
+  const next=[...tpl.content.children], src=next.map(n=>n.outerHTML), view=$('#view > .view');
+  if(same && view && view.children.length===next.length){
+    next.forEach((n,i)=>{ const old=view.children[i]; if(src[i]!==shown.src[i] && !old.contains(document.activeElement)) old.replaceWith(n); });
+  } else $('#view').innerHTML=`<div class="view"${same?' style="animation:none"':''}>${html}</div>`;
+  shown={tab,src};
   if(tab==='calc') calcOut();
-  if(tab==='hist'){ $('#hxSlot').replaceWith(hxWrap); if(!hxMounted){ hxMounted=true; Hx.mount(hxWrap.querySelector('#hxHost')); } }
+  if(tab==='hist'){ $('#hxSlot').replaceWith(hxWrap); if(!hxMounted){ hxMounted=Hx.mount(hxWrap.querySelector('#hxHost')); } else hxMounted.reload(); }
   if(tab==='histfull'){ $('#hxfSlot').replaceWith(hxfWrap); if(!hxfMounted){ hxfMounted=true; Hxf.mount(hxfWrap.querySelector('#hxfHost')); } }
+  if(openFx){ const row=$(`#view button[data-id="${openFx}"]`); if(row && !row.classList.contains('exp')) toggleFx(row); }
   applyTheme();
 }
-function go(t){ tab=t; manual={rate:null,price:null}; render(); scrollTo({top:0}); }
+function toggleFx(b){
+  const items=fxItems(), it=items[+b.dataset.fx], open=b.nextElementSibling?.classList.contains('srcs');
+  document.querySelectorAll('.srcs').forEach(n=>n.remove()); document.querySelectorAll('.row.exp').forEach(n=>{n.classList.remove('exp');n.setAttribute('aria-expanded','false');});
+  if(!open){ b.insertAdjacentHTML('afterend',fxDetail(it)); b.classList.add('exp'); b.setAttribute('aria-expanded','true'); }
+  return !open;
+}
+function show(t){ tab=t; manual={rate:null,price:null}; openFx=null; render(); scrollTo({top:0}); }
+/* هر تب در تاریخچه‌ی مرورگر ثبت می‌شود تا دکمه‌ی برگشت گوشی به تب قبل برود */
+function go(t){ if(t===tab) return scrollTo({top:0,behavior:'smooth'}); history.pushState({tab:t},''); show(t); }
+addEventListener('popstate',e=>show(e.state?.tab||'home'));
 
 /* ۸ — رویدادها */
 document.querySelector('nav.tabs').addEventListener('click',e=>{ const b=e.target.closest('button[data-tab]'); if(b) go(b.dataset.tab); });
@@ -558,12 +630,7 @@ $('#view').addEventListener('click',e=>{
   const t=e.target, q=s=>t.closest(s);
   let b;
   if(b=q('[data-go]')){ const [x,k]=b.dataset.go.split(':'); calcKey=k; go(x); return; }
-  if(b=q('button[data-fx]')){
-    const items=fxItems(), it=items[+b.dataset.fx], nxt=b.nextElementSibling, open=nxt?.classList.contains('srcs');
-    document.querySelectorAll('.srcs').forEach(n=>n.remove()); document.querySelectorAll('.row.exp').forEach(n=>{n.classList.remove('exp');n.setAttribute('aria-expanded','false');});
-    if(!open){ b.insertAdjacentHTML('afterend',fxDetail(it)); b.classList.add('exp'); b.setAttribute('aria-expanded','true'); }
-    return;
-  }
+  if(b=q('button[data-fx]')){ openFx=toggleFx(b)?b.dataset.id:null; return; }
   if(b=q('[data-pk]')){ calcKey=b.dataset.pk; manual={rate:null,price:null}; render(); return; }
   if(b=q('[data-th]')){ setTheme(b.dataset.th); return; }
   if(q('#setRefresh')) return load();
@@ -586,6 +653,26 @@ function onEdit(e){
   } else return;
   saveCalc(); calcOut();
 }
+let alerts=lsGet('bzb_alerts',{on:false,pct:1});
+$('#view').addEventListener('change',e=>{
+  if(e.target.id!=='alOn' && e.target.id!=='alPct') return;
+  if(e.target.id==='alOn') alerts.on=e.target.checked;
+  else alerts.pct=Math.min(Math.max(num(e.target.value)||1,0.1),50);
+  lsSet('bzb_alerts',alerts); window.BZB?.setAlerts(alerts.on,alerts.pct);
+});
+let pullY=null;
+addEventListener('touchstart',e=>{ pullY = scrollY<=0 && !document.body.classList.contains('lock') && !e.target.closest('input,select,.hxf-tbl,.hx-list,.hx-tw') ? e.touches[0].clientY : null; },{passive:true});
+addEventListener('touchmove',e=>{
+  if(pullY==null) return;
+  const d=Math.min(e.touches[0].clientY-pullY,120), p=$('#ptr');
+  p.classList.remove('go'); p.style.opacity=Math.max(d/80,0); p.style.transform=`translateY(${d/2-40}px) rotate(${d*3}deg)`;
+},{passive:true});
+function pullEnd(e){
+  if(pullY==null) return;
+  const d=(e.changedTouches?.[0].clientY??pullY)-pullY, p=$('#ptr'); pullY=null; p.style.opacity=p.style.transform='';
+  if(d>80){ p.classList.add('go'); load(); if(tab==='hist') hxMounted?.reload?.(); }
+}
+addEventListener('touchend',pullEnd); addEventListener('touchcancel',()=>{ pullY=null; $('#ptr').removeAttribute('style'); });
 $('#view').addEventListener('input',onEdit);
 $('#view').addEventListener('change',onEdit);
 addEventListener('scroll',()=>$('.appbar').classList.toggle('scrolled',scrollY>4),{passive:true});
@@ -604,7 +691,9 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ load();
 setInterval(()=>{ if(!document.hidden) load(); },60*1000);  // فایل ~۳۰ کیلوبایت است؛ هر دقیقه (فقط وقتی برنامه باز است) تا همزمان با پیام کانال بیاید
 setInterval(updateStatus,20*1000);  // «۸ دقیقه پیش» ثابت نماند
 
-render(); load();
+history.replaceState({tab},'');
+window.BZB?.setCalc(JSON.stringify(CALC)); window.BZB?.setAlerts(alerts.on,alerts.pct);
+changed(); loadSeed(); load();
 if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>

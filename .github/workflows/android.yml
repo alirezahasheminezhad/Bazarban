@@ -5,8 +5,9 @@ name: android-apk
 # (آن APK روی نسخه‌ی قبلی نصب نمی‌شود، چون هر بار کلید تازه است). هیچ کلید یا رمزی داخل ریپو نیست.
 on:
   push:
-    branches: [main]
-    paths: ["app/**", "assets/**", ".github/workflows/android.yml"]
+    # شاخه‌های claude/** فقط ساخته و تست می‌شوند؛ انتشار فقط از main
+    branches: [main, "claude/**"]
+    paths: ["app/**", "assets/**", "native/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:
@@ -21,6 +22,10 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
+      - name: Test price-jump rule
+        run: |
+          javac -d /tmp/jt native/java/ir/bazarban/app/Jump.java native/test/JumpTest.java
+          java -cp /tmp/jt JumpTest
       - name: Build Android project
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
@@ -33,6 +38,10 @@ jobs:
           sed -i "s/__BUILD__/$RUN/" app/index.html   # شماره‌ی ساخت داخل برنامه، برای اعلان نسخه‌ی جدید
           rm -f app/sw.js   # داخل APK سرویس‌ورکر لازم نیست؛ فایل‌ها داخل برنامه‌اند
           sed -i "/serviceWorker/d" app/index.html
+          # آخرین قیمت داخل APK تا اولین اجرا خالی نباشد (اگر دریافت نشد، ساخت ادامه می‌یابد)
+          raw=https://raw.githubusercontent.com/$GITHUB_REPOSITORY
+          curl -fsSL -m 30 "$raw/data/data.json" -o app/seed-data.json || echo "::warning::seed data not downloaded"
+          cp "$GITHUB_WORKSPACE/config.json" app/seed-config.json
           npm init -y >/dev/null
           npm i @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/assets@3
           cat > capacitor.config.json <<'EOF'
@@ -40,8 +49,9 @@ jobs:
             "android": { "backgroundColor": "#14214f" } }
           EOF
           npx cap add android
-          npx capacitor-assets generate --android --iconBackgroundColor '#14214f' --iconBackgroundColorDark '#14214f'
+          npx capacitor-assets generate --android --iconBackgroundColor '#14214f' --iconBackgroundColorDark '#14214f' --splashBackgroundColor '#14214f' --splashBackgroundColorDark '#14214f'
           npx cap sync android
+          python3 "$GITHUB_WORKSPACE/native/apply.py" android
           if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ]; then
             # هنگام چسباندن در Secrets ممکن است خط جدید/فاصله‌ی اضافه آمده باشد
             KS_PASS=$(printf %s "$KS_PASS" | tr -d '\r\n ')
@@ -65,6 +75,7 @@ jobs:
           echo "TASK=$TASK" >> "$GITHUB_ENV"; echo "OUT=$OUT" >> "$GITHUB_ENV"
           cd android && ./gradlew "$TASK" --no-daemon
       - name: Publish APK to Releases (rolling android-latest)
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
