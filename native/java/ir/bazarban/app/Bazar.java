@@ -306,7 +306,7 @@ final class Bazar {
     }
 
     private static void texts(View v, StringBuilder out) {
-        if (v instanceof TextView) out.append(((TextView) v).getText()).append('، ');
+        if (v instanceof TextView) out.append(((TextView) v).getText()).append("، ");
         else if (v instanceof ViewGroup)
             for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) texts(((ViewGroup) v).getChildAt(i), out);
     }
