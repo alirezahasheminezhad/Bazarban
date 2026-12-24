@@ -916,9 +916,10 @@ const itemLabel = i => [i.source,i.name_fa||i.name,i.spice||i.commodity,i.market
 function aggregate(src, tol=OUTLIER, digits=0){
   const n = src.length, q = src.map(x=>x.v).sort((a,b)=>a-b), med = (q[(n-1)>>1]+q[n>>1])/2;
   let sources = src.map(x=>({...x, ok: n===1 || Math.abs(x.v/med-1)<=tol}));
+  const agree = sources.filter(x=>x.ok).length || 1;  // اگر هیچ‌کدام همخوان نیستند اطمینان ۱۰۰٪ نیست
   if(!sources.some(x=>x.ok)) sources = sources.map(x=>({...x, ok:true}));
   const kept = sources.filter(x=>x.ok);
-  return {avg: +(kept.reduce((a,x)=>a+x.v,0)/kept.length).toFixed(digits), conf: n===1 ? null : Math.round(100*kept.length/n), n, k: kept.length, sources};
+  return {avg: +(kept.reduce((a,x)=>a+x.v,0)/kept.length).toFixed(digits), conf: n===1 ? null : Math.round(100*agree/n), n, k: kept.length, sources};
 }
 /* علامت ok برای ردیف‌های خام (درهم و بیت‌کوین): همان قاعده‌ی aggregate */
 const markOk = rows => { const a = aggregate((rows||[]).filter(x=>x.v>0), OUTLIER, 0), bad = new Set(a.sources.filter(x=>!x.ok).map(x=>x.s)); return (rows||[]).map(x=>({...x, ok: !bad.has(x.s)})); };

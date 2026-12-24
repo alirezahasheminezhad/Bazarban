@@ -111,9 +111,10 @@ def aggregate(vals: list[tuple[str, float]], tol: float = TOL, digits: int | Non
     n = len(vals)
     med = statistics.median(w for _, w in vals)
     ok = [n == 1 or abs(w / med - 1) <= tol for _, w in vals]
-    if not any(ok):  # only two far-apart values: better their mean than nothing
-        ok = [True] * n
-    conf = None if n == 1 else round(100 * sum(ok) / n)
+    agree = sum(ok)
+    if not agree:  # only two far-apart values: better their mean than nothing
+        ok, agree = [True] * n, 1  # but they disagree, so confidence is not 100%
+    conf = None if n == 1 else round(100 * agree / n)
     return {"avg": round(statistics.mean(w for (_, w), o in zip(vals, ok) if o), digits), "conf": conf, "n": n, "k": sum(ok),
             "sources": [{"s": s, "v": round(w, digits), "ok": o} for (s, w), o in zip(vals, ok)]}
 

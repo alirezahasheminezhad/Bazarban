@@ -378,9 +378,10 @@ function computeRate(fx,off,s){
 function aggregate(src,tol=.05,digits=0){
   const n=src.length, q=src.map(x=>x.v).sort((a,b)=>a-b), med=(q[(n-1)>>1]+q[n>>1])/2;
   let sources=src.map(x=>({...x,ok:n===1||Math.abs(x.v/med-1)<=tol}));
+  const agree = sources.filter(x=>x.ok).length || 1;  // اگر هیچ‌کدام همخوان نیستند اطمینان ۱۰۰٪ نیست
   if(!sources.some(x=>x.ok)) sources=sources.map(x=>({...x,ok:true}));
   const kept=sources.filter(x=>x.ok);
-  return {avg:+(kept.reduce((a,x)=>a+x.v,0)/kept.length).toFixed(digits),conf:n===1?null:Math.round(100*kept.length/n),n,k:kept.length,sources};
+  return {avg:+(kept.reduce((a,x)=>a+x.v,0)/kept.length).toFixed(digits),conf:n===1?null:Math.round(100*agree/n),n,k:kept.length,sources};
 }
 const fxItems = () => (S.data?.fx?.items||[]).flatMap(it=>{
   const src=it.sources.filter(x=>!S.off.has(`fx|${it.id}|${x.s}`));

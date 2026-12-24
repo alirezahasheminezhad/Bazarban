@@ -24,9 +24,9 @@ assert "با احتساب ۱۵٪ مصارف" in build_message({"usd_toman": 1000
 now = datetime(2026, 10, 28, 12, 0, tzinfo=timezone.utc)
 old, new = {"t": "2026-10-27T11:59:00Z"}, {"t": "2026-10-27T12:01:00Z"}
 assert trim_history([old, new, {"x": 1}], now) == [new]  # >24h and malformed records are dropped
-# fx: 4 of 5 sources agree on the dollar -> 80% confidence, the odd one is flagged and left out of the average
-r = aggregate([("a", 275500), ("b", 275000), ("c", 276000), ("d", 275400), ("e", 262000)])
-assert r["conf"] == 80 and r["k"] == 4 and r["sources"][4]["ok"] is False and r["avg"] == 272780  # all five count in the average
+# fx: 4 of 5 sources agree on the dollar -> 80% confidence, the one more than 5% off is flagged and left out of the average
+r = aggregate([("a", 275500), ("b", 275000), ("c", 276000), ("d", 275400), ("e", 258000)])
+assert r["conf"] == 80 and r["k"] == 4 and r["sources"][4]["ok"] is False and r["avg"] == 275475
 assert aggregate([("a", 1000)])["conf"] is None and aggregate([("a", 1000), ("b", 1200)])["conf"] == 50
 # text extraction: toman page, rial page (/10), and a percent change that must not be picked
 usd = 270500
@@ -55,7 +55,7 @@ assert "نمودار زنده TradingView" in oil_message
 assert "https://www.tradingview.com/symbols/UKOIL/" in oil_message
 assert notify.apply_off({"fx": {"items": [oil]}}, ["fx|brent|b"])["fx"]["items"][0]["avg"] == 94.67
 fx = notify_plain(build_fx_message({"fx": {"items": [{"id": "usd", "name": "دلار آمریکا", **r}]}}))
-assert "اطمینان منابع مستقیم: ۸۰٪ (۴ از ۵ منبع)" in fx and "⚠️ e: ۲۶۲٬۰۰۰" in fx and build_fx_message({}) is None
+assert "اطمینان منابع مستقیم: ۸۰٪ (۴ از ۵ منبع)" in fx and "⚠️ e: ۲۵۸٬۰۰۰" in fx and build_fx_message({}) is None
 # nabzesh API: parses price.price; gold comes per milligram (x1000); stale prices are skipped
 import fx_prices
 from unittest import mock
