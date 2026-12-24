@@ -177,6 +177,46 @@ final class Bazar {
         }
     }
 
+    /* ---------- چهار برآورد دلار (همان computeRate برنامه) ---------- */
+    private static double live(JSONArray rows, String group, java.util.Set<String> off) {
+        java.util.Map<String, Double> seen = new java.util.LinkedHashMap<>();
+        for (int i = 0; rows != null && i < rows.length(); i++) {
+            JSONObject x = rows.optJSONObject(i);
+            if (x == null) continue;
+            String s = x.optString("s");
+            double v = x.optDouble("v", 0);
+            if (v > 0 && !off.contains("fx|" + group + "|" + s) && !seen.containsKey(s)) seen.put(s, v);
+        }
+        double[] a = new double[seen.size()];
+        int n = 0;
+        for (double v : seen.values()) a[n++] = v;
+        return Jump.trimmedMean(a);
+    }
+
+    /** دلار، تتر، از درهم، از بیت‌کوین؛ منابع خاموش‌شده در تنظیمات حساب نمی‌شوند. */
+    private static double[] estimates(JSONObject d, JSONObject cfg) {
+        java.util.Set<String> off = new java.util.HashSet<>();
+        JSONArray o = cfg.optJSONArray("off");
+        for (int i = 0; o != null && i < o.length(); i++) off.add(o.optString(i));
+        JSONObject s = cfg.optJSONObject("fx");
+        if (s == null) s = new JSONObject();
+        double[] e = new double[4];
+        String[] direct = {"usd", "usdt", "aed"};
+        for (int i = 0; i < direct.length; i++) {
+            JSONObject x = item(d, direct[i]);
+            if (x != null && s.optBoolean(direct[i], true)) e[i] = live(x.optJSONArray("sources"), direct[i], off);
+        }
+        double factor = s.optDouble("aed_factor", 3.6725);
+        e[2] *= factor >= 3 && factor <= 4.5 ? factor : 3.6725;
+        JSONObject fx = d.optJSONObject("fx");
+        JSONObject btc = fx == null ? null : fx.optJSONObject("btc");
+        if (btc != null && s.optBoolean("btc", true)) {
+            double irt = live(btc.optJSONArray("toman"), "btc_irt", off), usd = live(btc.optJSONArray("usd"), "btc_usd", off);
+            if (irt > 0 && usd > 0) e[3] = irt / usd;
+        }
+        return e;
+    }
+
     /* ---------- ویجت‌ها ---------- */
     private static String when(JSONObject d) {
         try {
@@ -252,22 +292,48 @@ final class Bazar {
         return PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
+    private static void updateAll(Context c, AppWidgetManager m, JSONObject d, JSONObject cfg) {
+        int[] ids = m.getAppWidgetIds(new ComponentName(c, Widgets.All.class));
+        if (ids.length == 0) return;
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.bzb_widget_all);
+        double rate = rate(d);
+        v.setTextViewText(R.id.time, when(d));
+        v.setTextViewText(R.id.rate, fa(rate, 0));
+        double[] e = estimates(d, cfg);
+        double[] present = java.util.Arrays.stream(e).filter(x -> x > 0).sorted().toArray();
+        double median = present.length == 0 ? 0 : (present[(present.length - 1) / 2] + present[present.length / 2]) / 2;
+        int[] views = {R.id.e_usd, R.id.e_usdt, R.id.e_aed, R.id.e_btc};
+        for (int i = 0; i < views.length; i++) {
+            v.setTextViewText(views[i], fa(e[i], 0));
+            // قرمز = بیش از ۵٪ دور از بقیه و خارج از میانگین
+            v.setTextColor(views[i], e[i] > 0 && Math.abs(e[i] / median - 1) > 0.05 ? 0xFFFF8A9B : 0xFFFFFFFF);
+        }
+        v.setTextViewText(R.id.gold, fa(avg(d, "gold"), 0));
+        v.setTextViewText(R.id.oil, fa(avg(d, "brent"), 2));
+        v.setTextViewText(R.id.afn, fa(avg(d, "afn"), 0));
+        v.setTextViewText(R.id.pkr, fa(avg(d, "pkr"), 0));
+        v.setTextViewText(R.id.t_cargo, fa(perKg(c, cfg, "t", d.optDouble("usd_per_ton", 0), rate), 0));
+        v.setTextViewText(R.id.p_cargo, fa(perKg(c, cfg, "b", d.optDouble("pepper_usd_per_ton", 0), rate), 0));
+        v.setOnClickPendingIntent(R.id.root, openApp(c));
+        m.updateAppWidget(ids, v);
+    }
+
     private static void updateWidgets(Context c, JSONObject d, JSONObject cfg) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
+        updateAll(c, m, d, cfg);
         for (int i = 0; i < KINDS.length; i++) {
             int[] ids = m.getAppWidgetIds(new ComponentName(c, KINDS[i]));
             if (ids.length == 0) continue;
-            StringBuilder names = new StringBuilder(), values = new StringBuilder();
-            for (String[] r : rows(c, KINDS[i], d, cfg)) {
-                if (names.length() > 0) { names.append('\n'); values.append('\n'); }
-                names.append(r[0]);
-                values.append(r[1]);
-            }
             RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.bzb_widget);
             v.setTextViewText(R.id.title, TITLES[i]);
             v.setTextViewText(R.id.time, when(d));
-            v.setTextViewText(R.id.names, names);
-            v.setTextViewText(R.id.values, values);
+            v.removeAllViews(R.id.rows);
+            for (String[] r : rows(c, KINDS[i], d, cfg)) {
+                RemoteViews line = new RemoteViews(c.getPackageName(), R.layout.bzb_row);
+                line.setTextViewText(R.id.name, r[0]);
+                line.setTextViewText(R.id.value, r[1]);
+                v.addView(R.id.rows, line);
+            }
             v.setOnClickPendingIntent(R.id.root, openApp(c));
             m.updateAppWidget(ids, v);
         }

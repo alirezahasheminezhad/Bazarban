@@ -17,11 +17,11 @@ shutil.copytree(here / "java", main / "java", dirs_exist_ok=True)
 shutil.copytree(here / "res", main / "res", dirs_exist_ok=True)
 
 widgets = [("Dollar", "دلار"), ("Cargo", "قیمت تمام‌شده"), ("Currency", "ارزها"),
-           ("Metals", "طلا، سکه و نفت"), ("World", "بازار جهانی ادویه")]
+           ("Metals", "طلا، سکه و نفت"), ("World", "بازار جهانی ادویه"), ("All", "همه در یک نگاه")]
 entries = "".join(f'''
         <receiver android:name=".Widgets${cls}" android:label="{label}" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/bzb_widget_info" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/bzb_info_{cls.lower()}" />
         </receiver>''' for cls, label in widgets)
 entries += '''
         <service android:name=".RefreshJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />

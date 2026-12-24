@@ -26,6 +26,7 @@ jobs:
         run: |
           javac -d /tmp/jt native/java/ir/bazarban/app/Jump.java native/test/JumpTest.java
           java -cp /tmp/jt JumpTest
+          python3 native/test_layouts.py
       - name: Build Android project
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}

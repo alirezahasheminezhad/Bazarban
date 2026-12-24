@@ -21,4 +21,5 @@ public final class Widgets {
     public static class Currency extends Base {}
     public static class Metals extends Base {}
     public static class World extends Base {}
+    public static class All extends Base {}
 }
