@@ -88,13 +88,11 @@ assert fp._wallex({"result": {"symbols": {"USDTTMN": {"baseAsset": "USDT", "quot
 assert fp._exir({"usdt-irt": {"last": 271800}}) == 271800
 assert fp._tabdeal({"currencies": {"usdt": {"IRT": {"price": "271700"}}}}) == 271700
 assert fp._omp({"data": [{"baseCurrencyId": "USDT", "quoteCurrencyId": "IRR", "status": "LISTED", "price": 2719000}]}) == 2719000
-assert fp._ramz({"data": [{"quote_currency_symbol": {"en": "irr"}, "base_currency_symbol": {"en": "USDT"}, "financial": {"last24h": {"close": 2718000}}}]}) == 2718000
 assert fp._bitpin([{"symbol": "BTC_IRT", "price": "1"}, {"symbol": "USDT_IRT", "price": "271600"}]) == 271600
 assert fp._okex([{"asset": "USDT", "buyAmt": 271000, "sellAmt": 272000}]) == 271500
 assert fp._milli({"data": {"price18": "258190"}}) == 25819000
 assert fp._wallgold({"result": [{"symbol": "GLD_18C_750TMN", "side": "buy", "price": 26000000}, {"symbol": "GLD_18C_750TMN", "side": "sell", "price": 25800000}]}) == 25900000
 assert fp._melligold({"data": {"price_buy": 26000000, "price_sell": 25900000}}) == 25950000
-assert fp._daric({"Data": {"BestSellPrice": 26100000, "BestBuyPrice": 25900000}}) == 26000000
 # a rial feed is scaled to toman, an implausible value is dropped
 with mock.patch.object(fp, "jget", return_value={"data": [{"baseCurrencyId": "USDT", "quoteCurrencyId": "IRR", "status": "LISTED", "price": 2719000}]}):
     assert fp.fetch_api(("usdt", "ompfinex.com", "u", None, None, fp._omp), 270500) == 271900
@@ -103,12 +101,23 @@ with mock.patch.object(fp, "jget", return_value={"data": [{"baseCurrencyId": "US
 with mock.patch.object(fp, "jget", side_effect=RuntimeError("blocked")):
     assert fp.fetch_api(("usdt", "x", "u", None, None, fp._omp), 270500) is None  # a dead source never breaks the run
 assert fp.extract("coin", "tgju.org", "سکه امامی طرح جدید 2,950,000,000 ریال", 270500) == 295000000
-# guardnet JSON (shape from /api/prices): currency sell price, 18k gold per gram, Emami coin, USDT toman
-g = {"data": {"currency_prices": {"items": [{"code": "usd", "sell_price": {"value": 269300}}, {"code": "pkr", "sell_price": {"value": 990}}]},
-              "gold_prices": {"items": [{"slug": "18ayar", "price": 25800000}, {"slug": "sekkeh", "price": 295000000}]},
-              "crypto_prices": {"items": [{"symbol": "USDT", "price_toman": 270275}]}}}
-assert fp._guard_cur("usd")(g) == 269300 and fp._guard_cur("pkr")(g) == 990 and fp._guard_cur("aed")(g) is None
-assert fp._guard_gold("18ayar")(g) == 25800000 and fp._guard_gold("sekkeh")(g) == 295000000 and fp._guard_usdt(g) == 270275
+# a passing error is retried once, a refusal is not; an unreachable nabzesh is skipped for the rest of the run
+ok_reply = mock.Mock(); ok_reply.json.return_value = {"a": 1}
+with mock.patch.object(fp, "cffi", None), mock.patch.object(fp.requests, "get", side_effect=[fp.requests.Timeout(), ok_reply]):
+    assert fp._jget("u", None, None) == {"a": 1}
+refused = mock.Mock(); refused.raise_for_status.side_effect = fp.requests.HTTPError(response=mock.Mock(status_code=403))
+with mock.patch.object(fp, "cffi", None), mock.patch.object(fp.requests, "get", return_value=refused) as get:
+    try:
+        fp._jget("u", None, None)
+    except fp.requests.HTTPError:
+        pass
+    assert get.call_count == 1
+with mock.patch.object(fp.requests, "get", side_effect=fp.requests.ConnectTimeout()) as get:
+    assert fp.fetch_nabzesh("usd", 270500) is None and fp.fetch_nabzesh("usdt", 270500) is None and get.call_count == 2
+fp.NABZESH_DOWN = False
+h = {"usd|guardnet.qzz.io": {}, "usd|tgju.org": {}, "btc|sarafi.af": {}, "world|ipc": {}, "_crash": {}}
+fp.prune_health(h)
+assert sorted(h) == ["_crash", "btc|sarafi.af", "usd|tgju.org", "world|ipc"]
 # expiry: full dates keep the day; month-only labels do not
 assert expiry_key("20-Nov-2026") == (2026, 11, 20)
 assert expiry_key("18-Dec-2026") == (2026, 12, 18)

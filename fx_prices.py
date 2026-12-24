@@ -53,10 +53,10 @@ TGJU, ALAN, ARZ = "https://www.tgju.org/profile/", "https://alanchand.com/curren
 # (currency, source label, url). The owner's references for PKR/AFN come first; the rest are best guesses
 # for the same sites. Wrong or blocked ones just log "none".
 PLAN = [
-    ("usd", "ok-ex.io", OK), ("usd", "kifpool.me", KIF),
+    ("usd", "ok-ex.io", OK),
     ("usd", "tgju.org", TGJU + "price_dollar_rl"), ("usd", "alanchand.com", ALAN + "usd"),
     ("usdt", "arzdigital.com", ARZ + "coins/tether/"), ("usdt", "kifpool.me", KIF),
-    ("gold", "tgju.org", TGJU + "geram18"), ("gold", "kifpool.me", KIF),
+    ("gold", "tgju.org", TGJU + "geram18"),
     ("coin", "tgju.org", TGJU + "sekee"),
     ("afn", "tgju.org", TGJU + "price_afn"), ("afn", "bitpin.ir", BIT + "afn/"),
     ("afn", "tabdeal.org", TAB + "afn-irr"), ("afn", "alanchand.com", ALAN + "afn"),
@@ -65,13 +65,12 @@ PLAN = [
     ("aed", "ok-ex.io", OK), ("aed", "kifpool.me", KIF),
     ("aed", "tgju.org", TGJU + "price_aed"), ("aed", "alanchand.com", ALAN + "aed"),
     # same URL patterns as the owner's AFN/PKR references (guesses; a 404 is just skipped)
-    ("usd", "bitpin.ir", BIT + "usd/"), ("aed", "bitpin.ir", BIT + "aed/"), ("pkr", "bitpin.ir", BIT + "pkr/"),
-    ("usd", "tabdeal.org", TAB + "usd-irr"), ("aed", "tabdeal.org", TAB + "aed-irr"),
-    ("pkr", "tabdeal.org", TAB + "pkr-irr"),
+    ("aed", "bitpin.ir", BIT + "aed/"),
+    ("aed", "tabdeal.org", TAB + "aed-irr"),
     ("usd", "arzdigital.com", ARZ + "convert/united-states-dollar/ir-toman/"),
     ("afn", "arzdigital.com", ARZ + "convert/afghan-afghani/ir-toman/"),
     ("aed", "arzdigital.com", ARZ + "convert/united-arab-emirates-dirham/ir-toman/"),
-    *[(c, "pishkhanak.com", "https://pishkhanak.com/economy") for c in ("usd", "usdt", "gold", "coin", "brent")],
+    *[(c, "pishkhanak.com", "https://pishkhanak.com/economy") for c in ("gold", "coin", "brent")],  # their dollar and tether need a login now
     *[(c, "yekrial.com", "https://yekrial.com/") for c in ("usd", "aed", "afn")],  # no PKR, gold or coin there
     ("brent", "tradingeconomics.com", "https://tradingeconomics.com/commodity/brent-crude-oil"),
     *[(c, "rialxe.com", "https://rialxe.com/currencies/") for c in ("usd", "aed", "afn", "pkr")],
@@ -164,6 +163,20 @@ def extract(cur: str, label: str, text: str, usd: float) -> float | None:
     return find_price(text, KEYWORD.get((cur, label), SPEC[cur][1]), lo, hi, div)
 
 
+NABZESH_DOWN = False  # set once it can't be reached, so the other currencies don't each wait for it
+
+
+def nabzesh_get(url: str, params: dict, headers: dict):
+    global NABZESH_DOWN
+    for last in (False, True):
+        try:
+            return requests.get(url, params=params, headers=headers, timeout=20)
+        except (requests.ConnectionError, requests.Timeout):
+            if last:
+                NABZESH_DOWN = True
+                raise
+
+
 NABZESH = {"usd": "USD", "usdt": "USDT", "afn": "AFN", "pkr": "PKR", "aed": "AED", "gold": "GOLD18_MG", "coin": None}
 
 
@@ -171,17 +184,17 @@ def fetch_nabzesh(cur: str, usd: float) -> float | None:
     """nabzesh.ir public API (docs: api.nabzesh.ir); the key is optional. GOLD18_MG is per milligram."""
     key = os.environ.get("NABZESH_API_KEY")
     ticker = NABZESH.get(cur)
-    if cur not in NABZESH:
+    if cur not in NABZESH or NABZESH_DOWN:
         return None
     try:
         if cur == "coin":  # find the Emami coin ticker by its Persian name
-            rows = requests.get("https://api.nabzesh.ir/v1/currencies", params={"search": "امامی"}, headers=HEADERS, timeout=20).json()["data"]
+            rows = nabzesh_get("https://api.nabzesh.ir/v1/currencies", {"search": "امامی"}, HEADERS).json()["data"]
             ticker = next((c["ticker"] for c in rows if "امامی" in c["name"]["fa"]
                            and not any(w in c["name"]["fa"] for w in ("نیم", "ربع", "گرمی"))), None)
             if not ticker:
                 return None
-        r = requests.get(f"https://api.nabzesh.ir/v1/currencies/{ticker}", params={"quote": "IRT"},
-                         headers={**HEADERS, **({"x-api-key": key} if key else {})}, timeout=20)
+        r = nabzesh_get(f"https://api.nabzesh.ir/v1/currencies/{ticker}", {"quote": "IRT"},
+                        {**HEADERS, **({"x-api-key": key} if key else {})})
         r.raise_for_status()
         p = r.json()["price"]
         if p.get("isStale"):
@@ -207,12 +220,18 @@ def jget(url: str, site: str | None = None, params: dict | None = None):
 
 def _jget(url: str, site: str | None, params: dict | None):
     headers = {"Accept": "application/json", **({"Referer": site + "/"} if site else {})}
-    if cffi:
-        r = cffi.get(url, params=params, headers=headers, impersonate="chrome", timeout=20)
-    else:
-        r = requests.get(url, params=params, headers={**HEADERS, **headers}, timeout=20)
-    r.raise_for_status()
-    return r.json()
+    for last in (False, True):  # one retry: most failures from a GitHub runner are a passing timeout
+        try:
+            if cffi:
+                r = cffi.get(url, params=params, headers=headers, impersonate="chrome", timeout=20)
+            else:
+                r = requests.get(url, params=params, headers={**HEADERS, **headers}, timeout=20)
+            r.raise_for_status()
+            return r.json()
+        except Exception as e:
+            status = getattr(getattr(e, "response", None), "status_code", 0) or 0
+            if last or 400 <= status < 500:  # refused or gone: asking again changes nothing
+                raise
 
 
 def _num(v) -> float | None:
@@ -246,10 +265,6 @@ def _omp(js):  # Rial
                  and m.get("quoteCurrencyId") == "IRR" and m.get("status") == "LISTED"), None)
 
 
-def _ramz(js):  # Rial
-    return next((_num(((p.get("financial") or {}).get("last24h") or {}).get("close")) for p in js["data"]
-                 if p["quote_currency_symbol"]["en"] == "irr" and p["base_currency_symbol"]["en"].split()[0].upper() == "USDT"), None)
-
 
 def _bitpin(js):
     return next((_num(t["price"]) for t in js if t.get("symbol") == "USDT_IRT"), None)
@@ -273,20 +288,8 @@ def _melligold(js):
     return _mid(js["data"]["price_buy"], js["data"]["price_sell"])
 
 
-def _daric(js):
-    return _mid(js["Data"]["BestSellPrice"], js["Data"]["BestBuyPrice"])
 
 
-def _guard_cur(code):
-    return lambda js: next((_num(i["sell_price"]["value"]) for i in js["data"]["currency_prices"]["items"] if i.get("code") == code), None)
-
-
-def _guard_gold(slug):
-    return lambda js: next((_num(i["price"]) for i in js["data"]["gold_prices"]["items"] if i.get("slug") == slug), None)
-
-
-def _guard_usdt(js):
-    return next((_num(i["price_toman"]) for i in js["data"]["crypto_prices"]["items"] if i.get("symbol") == "USDT"), None)
 
 
 HAMED = "https://market.hamedsaghafi.com/market.json"  # robots.txt allows it (only /api/ is closed)
@@ -307,21 +310,15 @@ def _nobitex_usdt(js):  # Rial
     return _num(js["stats"]["usdt-rls"]["latest"])
 
 
-GUARD = "https://app.guardnet.qzz.io/api/prices"  # the JSON behind app.guardnet.qzz.io (toman)
 # (currency, label, url, site, params, parser): public endpoints taken from the iran-crypto-mcp / iran-gold-mcp sources
 API = [
     ("usdt", "wallex.ir", "https://api.wallex.ir/v1/markets", None, None, _wallex),
     ("usdt", "exir.io", "https://api.exir.io/v2/ticker/all", None, None, _exir),
     ("usdt", "tabdeal.org", "https://api-web.tabdeal.org/r/plots/currencies/dynamic-info/", None, None, _tabdeal),
     ("usdt", "ompfinex.com", "https://api.ompfinex.com/v2/market", None, None, _omp),
-    ("usdt", "ramzinex.com", "https://api.ramzinex.ir/exchange/api/v1.0/exchange/pairs", None, None, _ramz),
     ("usdt", "bitpin.ir", "https://api.bitpin.ir/api/v1/mkt/tickers/", None, None, _bitpin),
     ("usdt", "nobitex.ir", NOBITEX, None, None, _nobitex_usdt),
     ("usdt", "ok-ex.io", "https://azapi.ok-ex.io/api/v1/asset/otc/tickers", None, None, _okex),
-    *[(c, "guardnet.qzz.io", GUARD, None, None, _guard_cur(c)) for c in ("usd", "aed", "afn", "pkr")],
-    ("usdt", "guardnet.qzz.io", GUARD, None, None, _guard_usdt),
-    ("gold", "guardnet.qzz.io", GUARD, None, None, _guard_gold("18ayar")),
-    ("coin", "guardnet.qzz.io", GUARD, None, None, _guard_gold("sekkeh")),
     ("gold", "milli.gold", "https://milli.gold/api/v1/public/milli-price/external", "https://milli.gold", None, _milli),
     ("gold", "wallgold.ir", "https://api.wallgold.ir/api/v1/prices", "https://wallgold.ir", None, _wallgold),
     ("gold", "melligold.com", "https://melligold.com/api/v1/exchange/buy-sell-price/", "https://melligold.com",
@@ -329,7 +326,6 @@ API = [
     *[(c, "hamedsaghafi.com", HAMED, None, None, _hamed(k, d)) for c, k, d in (
         ("usd", "price_dollar_rl", 10), ("usdt", "crypto-tether-irr", 10), ("gold", "geram18", 10), ("coin", "sekee", 10),
         ("afn", "price_afn", 10), ("pkr", "price_pkr", 10), ("aed", "price_aed", 10), ("brent", "oil_brent", 1))],
-    ("gold", "daric.gold", "https://apisc.daric.gold/loan/api/v1/User/Collateral/GetGoldlPrice", "https://daric.gold", None, _daric),
 ]
 
 
@@ -409,10 +405,6 @@ def _btc_omp(js):  # Rial
                  and m.get("quoteCurrencyId") == "IRR" and m.get("status") == "LISTED"), None)
 
 
-def _btc_ramz(js):  # Rial
-    return next((_num(((p.get("financial") or {}).get("last24h") or {}).get("close")) for p in js["data"]
-                 if p["quote_currency_symbol"]["en"] == "irr" and p["base_currency_symbol"]["en"].split()[0].upper() == "BTC"), None)
-
 
 def _btc_bitpin(js):
     return next((_num(t["price"]) for t in js if t.get("symbol") == "BTC_IRT"), None)
@@ -440,7 +432,6 @@ BTC_TOMAN = [
     ("exir.io", "https://api.exir.io/v2/ticker/all", None, _btc_exir),
     ("tabdeal.org", "https://api-web.tabdeal.org/r/plots/currencies/dynamic-info/", None, _btc_tabdeal),
     ("ompfinex.com", "https://api.ompfinex.com/v2/market", None, _btc_omp),
-    ("ramzinex.com", "https://api.ramzinex.ir/exchange/api/v1.0/exchange/pairs", None, _btc_ramz),
     ("bitpin.ir", "https://api.bitpin.ir/api/v1/mkt/tickers/", None, _btc_bitpin),
     ("nobitex.ir", NOBITEX, None, _btc_nobitex),
 ]
@@ -512,6 +503,15 @@ def update_health(health: dict, key: str, text: str, got: bool) -> list[str]:
     return alerts
 
 
+def prune_health(health: dict) -> None:
+    """Forget sources that are no longer listed, so they stop counting in the health figures."""
+    listed = {f"{c}|{s}" for c, s, _ in PLAN} | {f"{e[0]}|{e[1]}" for e in API + TG}
+    listed |= {f"{c}|nabzesh.ir" for c in NABZESH}
+    listed |= {f"btc|{e[0]}" for e in BTC_TOMAN + BTC_USD} | {"btc|sarafi.af"}
+    for key in [k for k in health if k.split("|")[0] in (*SPEC, "btc") and k not in listed]:
+        del health[key]
+
+
 def record(data: dict, cfg: dict, history: list) -> list:
     """Put the final rate into the 24h price history and return the longer exchange-rate history."""
     res = fx_rate.compute(data.get("fx"), cfg)
@@ -530,6 +530,7 @@ def record(data: dict, cfg: dict, history: list) -> list:
 def main() -> None:
     data = json.loads(OUTPUT.read_text(encoding="utf-8"))
     health = data.setdefault("fx_health", {})
+    prune_health(health)
     try:
         alerts = run(data, health)
     except Exception as e:  # keep the spice update; tell the group after repeated crashes
@@ -580,7 +581,7 @@ def run(data: dict, health: dict) -> list[str]:
             v = extract(c, s, texts.get(u, ""), usd)
             if v:
                 found[(c, s)] = v
-    for shared in (GUARD, HAMED, NOBITEX):  # one reply serves many entries: fetch it once before the parallel calls
+    for shared in (HAMED, NOBITEX):  # one reply serves many entries: fetch it once before the parallel calls
         try:
             jget(shared)
         except Exception:
