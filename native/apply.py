@@ -32,7 +32,12 @@ patch(manifest, "</application>", entries)
 patch(manifest, "</manifest>", '''    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 </manifest>''')
+
+# Files.java فایل‌ها را از cache با FileProvider خود Capacitor به اشتراک می‌گذارد
+assert "cache-path" in (main / "res/xml/file_paths.xml").read_text(), "FileProvider cache-path در قالب Capacitor نیست"
+assert ".fileprovider" in manifest.read_text(), "FileProvider در manifest نیست"
 
 # اسپلش سرمه‌ای در اندروید ۱۲ به بالا (بدون چشمک سفید)
 patch(main / "res/values/styles.xml", 'parent="Theme.SplashScreen">',

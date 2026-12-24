@@ -14,6 +14,11 @@ public final class Widgets {
             Bazar.schedule(c);
             Bazar.refreshSoon(c);
         }
+
+        @Override
+        public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, android.os.Bundle options) {
+            Bazar.refreshSoon(c);  // اندازه عوض شد: تصویر دوباره رسم شود
+        }
     }
 
     public static class Dollar extends Base {}

@@ -73,6 +73,17 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public void saveFile(String name, String mime, String base64) {
+            byte[] bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
+            runOnUiThread(() -> Files.save(MainActivity.this, name, mime, bytes));
+        }
+
+        @JavascriptInterface
+        public void update(String build, String notes) {
+            runOnUiThread(() -> Files.update(MainActivity.this, build, notes));
+        }
+
+        @JavascriptInterface
         public void setCalc(String json) {
             Bazar.prefs(MainActivity.this).edit().putString("calc", json).apply();
         }

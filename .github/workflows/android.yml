@@ -7,7 +7,7 @@ on:
   push:
     # شاخه‌های claude/** فقط ساخته و تست می‌شوند؛ انتشار فقط از main
     branches: [main, "claude/**"]
-    paths: ["app/**", "assets/**", "native/**", ".github/workflows/android.yml"]
+    paths: ["app/**", "assets/**", "native/**", "CHANGELOG.md", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:
@@ -75,16 +75,23 @@ jobs:
           fi
           echo "TASK=$TASK" >> "$GITHUB_ENV"; echo "OUT=$OUT" >> "$GITHUB_ENV"
           cd android && ./gradlew "$TASK" --no-daemon
-      - name: Publish APK to Releases (rolling android-latest)
+      - name: Publish APK to Releases
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN: ${{ github.run_number }}
         run: |
-          cp "/tmp/cap/android/app/build/outputs/apk/$OUT" Bazarban.apk
+          apk="/tmp/cap/android/app/build/outputs/apk/$OUT"
+          cp "$apk" Bazarban.apk
+          cp "$apk" "Bazarban-1.0.$RUN.apk"
+          awk '/^## /{n++} n==1' CHANGELOG.md > notes.md
+          # ۱) Release دائمیِ همین نسخه؛ قبلی‌ها دست نمی‌خورند
+          gh release view "android-v1.0.$RUN" >/dev/null 2>&1 || \
+            gh release create "android-v1.0.$RUN" "Bazarban-1.0.$RUN.apk" --title "بازاربان اندروید 1.0.$RUN" \
+              --notes-file notes.md --target "$GITHUB_SHA" --latest
+          # ۲) android-latest غلتان: برنامه‌های نصب‌شده از همین BUILD= و همین فایل به‌روز می‌شوند
           gh release view android-latest >/dev/null 2>&1 || \
-            gh release create android-latest --title "نسخه اندروید (همیشه آخرین)" \
-              --notes "APK اندروید بازاربان؛ با هر تغییر در پوشه app خودکار ساخته می‌شود. دانلود کنید و نصب کنید (اجازه‌ی نصب از منبع ناشناس لازم است)." \
-              --target "$GITHUB_SHA"
+            gh release create android-latest --title "نسخه اندروید (همیشه آخرین)" --notes "" --target "$GITHUB_SHA"
           gh release upload android-latest Bazarban.apk --clobber
-          # برنامه از همین خط می‌فهمد نسخه‌ی تازه‌تری هست
-          gh release edit android-latest --notes "APK اندروید بازاربان؛ با هر تغییر در پوشه app خودکار ساخته می‌شود. دانلود کنید و نصب کنید (اجازه‌ی نصب از منبع ناشناس لازم است). BUILD=${{ github.run_number }}"
+          printf '\nBUILD=%s\n' "$RUN" >> notes.md
+          gh release edit android-latest --notes-file notes.md --latest=false

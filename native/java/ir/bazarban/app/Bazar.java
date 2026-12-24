@@ -13,8 +13,16 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.os.Build;
+import android.os.Bundle;
+import android.view.ContextThemeWrapper;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
 import android.widget.RemoteViews;
+import android.widget.TextView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -292,50 +300,88 @@ final class Bazar {
         return PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    private static void updateAll(Context c, AppWidgetManager m, JSONObject d, JSONObject cfg) {
-        int[] ids = m.getAppWidgetIds(new ComponentName(c, Widgets.All.class));
-        if (ids.length == 0) return;
-        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.bzb_widget_all);
+    /* لانچرها فونت سفارشی RemoteViews را نادیده می‌گیرند؛ پس چیدمان همین‌جا با وزیرمتن رسم و به‌صورت تصویر فرستاده می‌شود. */
+    private static void set(View root, int id, CharSequence text) {
+        ((TextView) root.findViewById(id)).setText(text);
+    }
+
+    private static void texts(View v, StringBuilder out) {
+        if (v instanceof TextView) out.append(((TextView) v).getText()).append('، ');
+        else if (v instanceof ViewGroup)
+            for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) texts(((ViewGroup) v).getChildAt(i), out);
+    }
+
+    private static void push(Context c, AppWidgetManager m, int id, View view, int defW, int defH) {
+        Bundle o = m.getAppWidgetOptions(id);
+        // حالت عمودی گوشی: عرضِ کمینه و ارتفاعِ بیشینه
+        int wDp = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), hDp = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
+        float density = c.getResources().getDisplayMetrics().density;
+        int w = Math.round((wDp > 0 ? wDp : defW) * density), h = Math.round((hDp > 0 ? hDp : defH) * density);
+
+        view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        // اگر محتوا بلندتر از ویجت است کوچک می‌شود تا پایینش بریده نشود
+        float scale = Math.min(1f, h / (float) view.getMeasuredHeight());
+        int lw = Math.round(w / scale), lh = Math.round(h / scale);
+        view.measure(View.MeasureSpec.makeMeasureSpec(lw, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(lh, View.MeasureSpec.EXACTLY));
+        view.layout(0, 0, lw, lh);
+        Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bmp);
+        canvas.scale(scale, scale);
+        view.draw(canvas);
+
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.bzb_widget_img);
+        v.setImageViewBitmap(R.id.img, bmp);
+        StringBuilder spoken = new StringBuilder();
+        texts(view, spoken);
+        v.setContentDescription(R.id.img, spoken);  // تصویر برای صفحه‌خوان متن ندارد
+        v.setOnClickPendingIntent(R.id.img, openApp(c));
+        m.updateAppWidget(id, v);
+    }
+
+    private static View inflate(Context c, int layout) {
+        return LayoutInflater.from(new ContextThemeWrapper(c, android.R.style.Theme_DeviceDefault)).inflate(layout, null);
+    }
+
+    private static View allView(Context c, JSONObject d, JSONObject cfg) {
+        View v = inflate(c, R.layout.bzb_widget_all);
         double rate = rate(d);
-        v.setTextViewText(R.id.time, when(d));
-        v.setTextViewText(R.id.rate, fa(rate, 0));
+        set(v, R.id.time, when(d));
+        set(v, R.id.rate, fa(rate, 0));
         double[] e = estimates(d, cfg);
         double[] present = java.util.Arrays.stream(e).filter(x -> x > 0).sorted().toArray();
         double median = present.length == 0 ? 0 : (present[(present.length - 1) / 2] + present[present.length / 2]) / 2;
         int[] views = {R.id.e_usd, R.id.e_usdt, R.id.e_aed, R.id.e_btc};
         for (int i = 0; i < views.length; i++) {
-            v.setTextViewText(views[i], fa(e[i], 0));
+            set(v, views[i], fa(e[i], 0));
             // قرمز = بیش از ۵٪ دور از بقیه و خارج از میانگین
-            v.setTextColor(views[i], e[i] > 0 && Math.abs(e[i] / median - 1) > 0.05 ? 0xFFFF8A9B : 0xFFFFFFFF);
+            ((TextView) v.findViewById(views[i])).setTextColor(e[i] > 0 && Math.abs(e[i] / median - 1) > 0.05 ? 0xFFFF8A9B : 0xFFFFFFFF);
         }
-        v.setTextViewText(R.id.gold, fa(avg(d, "gold"), 0));
-        v.setTextViewText(R.id.oil, fa(avg(d, "brent"), 2));
-        v.setTextViewText(R.id.afn, fa(avg(d, "afn"), 0));
-        v.setTextViewText(R.id.pkr, fa(avg(d, "pkr"), 0));
-        v.setTextViewText(R.id.t_cargo, fa(perKg(c, cfg, "t", d.optDouble("usd_per_ton", 0), rate), 0));
-        v.setTextViewText(R.id.p_cargo, fa(perKg(c, cfg, "b", d.optDouble("pepper_usd_per_ton", 0), rate), 0));
-        v.setOnClickPendingIntent(R.id.root, openApp(c));
-        m.updateAppWidget(ids, v);
+        set(v, R.id.gold, fa(avg(d, "gold"), 0));
+        set(v, R.id.oil, fa(avg(d, "brent"), 2));
+        set(v, R.id.afn, fa(avg(d, "afn"), 0));
+        set(v, R.id.pkr, fa(avg(d, "pkr"), 0));
+        set(v, R.id.t_cargo, fa(perKg(c, cfg, "t", d.optDouble("usd_per_ton", 0), rate), 0));
+        set(v, R.id.p_cargo, fa(perKg(c, cfg, "b", d.optDouble("pepper_usd_per_ton", 0), rate), 0));
+        return v;
     }
 
     private static void updateWidgets(Context c, JSONObject d, JSONObject cfg) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
-        updateAll(c, m, d, cfg);
+        for (int id : m.getAppWidgetIds(new ComponentName(c, Widgets.All.class))) push(c, m, id, allView(c, d, cfg), 300, 420);
         for (int i = 0; i < KINDS.length; i++) {
-            int[] ids = m.getAppWidgetIds(new ComponentName(c, KINDS[i]));
-            if (ids.length == 0) continue;
-            RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.bzb_widget);
-            v.setTextViewText(R.id.title, TITLES[i]);
-            v.setTextViewText(R.id.time, when(d));
-            v.removeAllViews(R.id.rows);
-            for (String[] r : rows(c, KINDS[i], d, cfg)) {
-                RemoteViews line = new RemoteViews(c.getPackageName(), R.layout.bzb_row);
-                line.setTextViewText(R.id.name, r[0]);
-                line.setTextViewText(R.id.value, r[1]);
-                v.addView(R.id.rows, line);
+            for (int id : m.getAppWidgetIds(new ComponentName(c, KINDS[i]))) {
+                View v = inflate(c, R.layout.bzb_widget);
+                set(v, R.id.title, TITLES[i]);
+                set(v, R.id.time, when(d));
+                ViewGroup list = v.findViewById(R.id.rows);
+                for (String[] r : rows(c, KINDS[i], d, cfg)) {
+                    View line = LayoutInflater.from(list.getContext()).inflate(R.layout.bzb_row, list, false);
+                    set(line, R.id.name, r[0]);
+                    set(line, R.id.value, r[1]);
+                    list.addView(line);
+                }
+                push(c, m, id, v, 250, 200);
             }
-            v.setOnClickPendingIntent(R.id.root, openApp(c));
-            m.updateAppWidget(ids, v);
         }
     }
 

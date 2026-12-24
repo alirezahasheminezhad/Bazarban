@@ -176,7 +176,11 @@ function xlsx(sheets) {
   ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, x: sheetXml(s) }))].map(f => ({ name: f.name, data: enc.encode(f.x) }));
   return zip(files);
 }
-function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
+function download(blob, name) {
+  if (window.BZB?.saveFile) {  // داخل APK لینک دانلود کار نمی‌کند؛ اندروید خودش ذخیره می‌کند
+    const f = new FileReader(); f.onload = () => window.BZB.saveFile(name, blob.type.split(';')[0], f.result.split(',')[1]); f.readAsDataURL(blob); return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
 const csv = sh => new Blob(['﻿' + [sh.cols.map(c => c.h)].concat(sh.rows).map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n')], { type: 'text/csv' });
 const stamp = () => { const n = Date.now(); return jDate(n).replace(/\//g, '-') + '_' + jTime(n).replace(/:/g, ''); };
 const XI = 2, XD = 3, XP = 4;

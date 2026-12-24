@@ -682,7 +682,10 @@ async function checkUpdate(){
   if(!BUILD) return;
   try{
     const r = await fetch('https://api.github.com/repos/alirezahasheminezhad/Bazarban/releases/tags/android-latest',{cache:'no-store'});
-    const n = +(((await r.json()).body||'').match(/BUILD=(\d+)/)||[])[1];
+    const body = (await r.json()).body || '';
+    const n = +(body.match(/BUILD=(\d+)/)||[])[1];
+    // داخل APK: دانلود و نصب از همین‌جا؛ وگرنه لینک گیت‌هاب باز می‌شود
+    $('#upd').onclick = e => { if(window.BZB?.update){ e.preventDefault(); window.BZB.update(String(n), body.replace(/BUILD=\d+/,'').trim()); } };
     $('#upd').hidden = !(n > BUILD);
   }catch{}
 }
