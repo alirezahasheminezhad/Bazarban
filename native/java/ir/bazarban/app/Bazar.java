@@ -17,6 +17,9 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.view.ContextThemeWrapper;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -112,7 +115,10 @@ final class Bazar {
         try {
             JSONObject d = new JSONObject(data);
             JSONObject cfg = config == null ? new JSONObject() : new JSONObject(config);
-            updateWidgets(c, d, cfg);
+            List<Price> prices = prices(c, d, cfg);
+            markChanges(c, prices);
+            updateWidgets(c, d, cfg, prices);
+            showLock(c, d, prices);
             checkJumps(c, d);
         } catch (Exception e) {
             android.util.Log.w("bazarban", e);
@@ -291,6 +297,167 @@ final class Bazar {
         return r;
     }
 
+    /* ---------- همه‌ی قیمت‌ها: ویجت فشرده و اعلان صفحه‌ی قفل ---------- */
+    private static final class Price {
+        final String section, key, name, value;
+        final double number;
+        int dir;  // جهت آخرین تغییر
+
+        Price(String section, String key, String name, double number, int digits) {
+            this.section = section;
+            this.key = key;
+            this.name = name;
+            this.number = number;
+            this.value = fa(number, digits);
+        }
+
+        Price(String section, String name, String value) {
+            this.section = section;
+            this.key = null;
+            this.name = name;
+            this.value = value;
+            this.number = 0;
+        }
+
+        String arrow() {
+            return dir > 0 ? " ▲" : dir < 0 ? " ▼" : "";
+        }
+    }
+
+    private static final String FX = "ارز (تومان)", GOLD = "طلا، نفت و رمزارز", SPICE = "ادویه", WORLD = "بازار جهانی";
+
+    private static List<Price> prices(Context c, JSONObject d, JSONObject cfg) {
+        double rate = rate(d);
+        double[] e = estimates(d, cfg);
+        JSONObject fx = d.optJSONObject("fx");
+        JSONObject btc = fx == null ? null : fx.optJSONObject("btc");
+        double btcUsd = btc == null ? 0 : live(btc.optJSONArray("usd"), "btc_usd", new java.util.HashSet<>());
+        double t = d.optDouble("usd_per_ton", 0), b = d.optDouble("pepper_usd_per_ton", 0);
+        List<Price> r = new ArrayList<>();
+        r.add(new Price(FX, "rate", "نرخ بازاربان", rate, 0));
+        r.add(new Price(FX, "usd", "دلار", avg(d, "usd"), 0));
+        r.add(new Price(FX, "usdt", "تتر", avg(d, "usdt"), 0));
+        r.add(new Price(FX, "aed", "درهم", avg(d, "aed"), 0));
+        r.add(new Price(FX, "e_aed", "دلار از درهم", e[2], 0));
+        r.add(new Price(FX, "e_btc", "دلار از بیت‌کوین", e[3], 0));
+        r.add(new Price(FX, "afn", "افغانی", avg(d, "afn"), 0));
+        r.add(new Price(FX, "pkr", "روپیه", avg(d, "pkr"), 0));
+        r.add(new Price(GOLD, "gold", "طلای ۱۸", avg(d, "gold"), 0));
+        r.add(new Price(GOLD, "coin", "سکه", avg(d, "coin"), 0));
+        r.add(new Price(GOLD, "brent", "نفت ($)", avg(d, "brent"), 2));
+        r.add(new Price(GOLD, "btc", "بیت‌کوین ($)", btcUsd, 0));
+        r.add(new Price(SPICE, "turmeric", "زردچوبه ($/تن)", t, 0));
+        r.add(new Price(SPICE, "pepper", "فلفل ($/تن)", b, 0));
+        r.add(new Price(SPICE, "t_cargo", "زردچوبه تمام‌شده", perKg(c, cfg, "t", t, rate), 0));
+        r.add(new Price(SPICE, "p_cargo", "فلفل تمام‌شده", perKg(c, cfg, "b", b, rate), 0));
+        for (String[] w : rows(c, Widgets.World.class, d, cfg)) r.add(new Price(WORLD, w[0], w[1]));
+        return r;
+    }
+
+    /** فلش هر قیمت: مقایسه با آخرین عدد متفاوتی که روی همین گوشی دیده شده. */
+    private static void markChanges(Context c, List<Price> prices) {
+        SharedPreferences p = prefs(c);
+        SharedPreferences.Editor e = p.edit();
+        for (Price x : prices) {
+            if (x.key == null || !(x.number > 0)) continue;
+            String last = p.getString("last:" + x.key, null);
+            x.dir = p.getInt("dir:" + x.key, 0);
+            if (last != null && !x.value.equals(last)) {
+                x.dir = x.number > p.getFloat("num:" + x.key, 0) ? 1 : -1;
+                e.putInt("dir:" + x.key, x.dir);
+            }
+            e.putString("last:" + x.key, x.value).putFloat("num:" + x.key, (float) x.number);
+        }
+        e.apply();
+    }
+
+    private static CharSequence marked(Price p) {
+        SpannableString s = new SpannableString(p.value + p.arrow());
+        if (p.dir != 0) s.setSpan(new ForegroundColorSpan(p.dir > 0 ? 0xFF5BE3A4 : 0xFFFF8A9B),
+                p.value.length(), s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return s;
+    }
+
+    private static View compactView(Context c, JSONObject d, List<Price> prices) {
+        View v = inflate(c, R.layout.bzb_compact);
+        set(v, R.id.time, when(d));
+        ViewGroup list = v.findViewById(R.id.rows);
+        LayoutInflater in = LayoutInflater.from(list.getContext());
+        String section = null;
+        View line = null;
+        for (Price p : prices) {
+            if (!p.section.equals(section)) {
+                section = p.section;
+                line = null;
+                TextView head = (TextView) in.inflate(R.layout.bzb_compact_head, list, false);
+                head.setText(section);
+                list.addView(head);
+            }
+            if (p.key == null) {  // بازار جهانی: نام‌ها بلندند، هرکدام یک سطر
+                View wide = in.inflate(R.layout.bzb_row, list, false);
+                int side = Math.round(6 * c.getResources().getDisplayMetrics().density);
+                wide.setPadding(side, side / 2, side, side / 2);
+                set(wide, R.id.name, p.name);
+                set(wide, R.id.value, p.value);
+                ((TextView) wide.findViewById(R.id.name)).setTextSize(10);
+                ((TextView) wide.findViewById(R.id.value)).setTextSize(10);
+                list.addView(wide);
+            } else if (line == null) {
+                line = in.inflate(R.layout.bzb_compact_row, list, false);
+                set(line, R.id.name1, p.name);
+                set(line, R.id.value1, marked(p));
+                list.addView(line);
+            } else {
+                set(line, R.id.name2, p.name);
+                set(line, R.id.value2, marked(p));
+                line = null;
+            }
+        }
+        return v;
+    }
+
+    private static final int LOCK_ID = 100;
+
+    /** اعلان همیشگی و بی‌صدا؛ تنها راهی که قیمت‌ها روی صفحه‌ی قفل همه‌ی گوشی‌ها دیده می‌شود. */
+    private static void showLock(Context c, JSONObject d, List<Price> prices) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (!prefs(c).getBoolean("lock", false)) {
+            nm.cancel(LOCK_ID);
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 33
+                && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel ch = new NotificationChannel("lock", "قیمت‌ها روی صفحه‌ی قفل", NotificationManager.IMPORTANCE_LOW);
+            ch.setShowBadge(false);
+            nm.createNotificationChannel(ch);
+        }
+        StringBuilder big = new StringBuilder();
+        String title = "", gold = "";
+        int column = 0;
+        for (Price p : prices) {
+            if (p.key == null) continue;  // بازار جهانی در اعلان جا نمی‌شود
+            String text = p.name + " " + p.value + p.arrow();
+            if (p.key.equals("rate")) title = text;
+            if (p.key.equals("gold")) gold = text;
+            // \u200F: سطر از راست چیده شود
+            if (column++ % 2 == 0) big.append(big.length() == 0 ? "\u200F" : "\n\u200F").append(text);
+            else big.append("  •  ").append(text);
+        }
+        Notification.Builder n = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, "lock") : new Notification.Builder(c);
+        nm.notify(LOCK_ID, n.setSmallIcon(R.drawable.bzb_stat)
+                .setContentTitle(title)
+                .setContentText(gold)
+                .setSubText(when(d))
+                .setStyle(new Notification.BigTextStyle().bigText(big))
+                .setContentIntent(openApp(c))
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setShowWhen(false)
+                .build());
+    }
+
     private static final Class<?>[] KINDS = {Widgets.Dollar.class, Widgets.Cargo.class,
             Widgets.Currency.class, Widgets.Metals.class, Widgets.World.class};
     private static final String[] TITLES = {"دلار", "قیمت تمام‌شده", "ارزها", "طلا، سکه و نفت", "بازار جهانی ادویه"};
@@ -365,8 +532,9 @@ final class Bazar {
         return v;
     }
 
-    private static void updateWidgets(Context c, JSONObject d, JSONObject cfg) {
+    private static void updateWidgets(Context c, JSONObject d, JSONObject cfg, List<Price> prices) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
+        for (int id : m.getAppWidgetIds(new ComponentName(c, Widgets.Compact.class))) push(c, m, id, compactView(c, d, prices), 300, 380);
         for (int id : m.getAppWidgetIds(new ComponentName(c, Widgets.All.class))) push(c, m, id, allView(c, d, cfg), 300, 420);
         for (int i = 0; i < KINDS.length; i++) {
             for (int id : m.getAppWidgetIds(new ComponentName(c, KINDS[i]))) {

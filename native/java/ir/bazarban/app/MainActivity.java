@@ -33,6 +33,12 @@ public class MainActivity extends BridgeActivity {
         Bazar.refreshSoon(this);
     }
 
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        Bazar.refreshSoon(this);
+    }
+
     @CapacitorPlugin(name = "BzbBridge")
     public static class Bridge extends Plugin {
         @Override
@@ -70,6 +76,17 @@ public class MainActivity extends BridgeActivity {
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
             }
             if (!was) Bazar.refreshSoon(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void setLock(boolean on) {
+            boolean was = Bazar.prefs(MainActivity.this).getBoolean("lock", false);
+            Bazar.prefs(MainActivity.this).edit().putBoolean("lock", on).apply();
+            if (on && Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+            }
+            if (on != was) Bazar.refreshSoon(MainActivity.this);
         }
 
         @JavascriptInterface

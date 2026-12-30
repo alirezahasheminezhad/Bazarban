@@ -17,7 +17,8 @@ shutil.copytree(here / "java", main / "java", dirs_exist_ok=True)
 shutil.copytree(here / "res", main / "res", dirs_exist_ok=True)
 
 widgets = [("Dollar", "دلار"), ("Cargo", "قیمت تمام‌شده"), ("Currency", "ارزها"),
-           ("Metals", "طلا، سکه و نفت"), ("World", "بازار جهانی ادویه"), ("All", "همه در یک نگاه")]
+           ("Metals", "طلا، سکه و نفت"), ("World", "بازار جهانی ادویه"), ("All", "همه در یک نگاه"),
+           ("Compact", "همه‌ی قیمت‌ها (فشرده)")]
 entries = "".join(f'''
         <receiver android:name=".Widgets${cls}" android:label="{label}" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>

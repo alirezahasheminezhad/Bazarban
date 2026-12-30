@@ -579,7 +579,8 @@ function viewSet(){
   return `<section class="sec"><h2>ظاهر</h2><div class="card"><div class="seg" style="box-shadow:none;background:transparent" role="group" aria-label="تم">${THEMES.map(t=>`<button data-th="${t}" aria-pressed="${t===theme}">${THEME_FA[t]}</button>`).join('')}</div></div></section>
   ${window.BZB?`<section class="sec"><h2>اعلان جهش قیمت<small>دلار، طلا، سکه، زردچوبه، فلفل</small></h2><div class="card">
     <div class="opt"><div><b>اعلان در گوشی</b><p>تقریباً هر ۱۵ دقیقه بررسی می‌شود، حتی وقتی برنامه بسته است</p></div><label class="sw"><input type="checkbox" id="alOn" ${alerts.on?'checked':''} aria-label="اعلان جهش قیمت"></label></div>
-    <div class="opt"><div><b>حداقل تغییر (درصد)</b><p>نسبت به آخرین اعلان</p></div><input class="inp" id="alPct" inputmode="decimal" value="${fa(alerts.pct,1)}" aria-label="درصد تغییر"></div></div></section>`:''}
+    <div class="opt"><div><b>حداقل تغییر (درصد)</b><p>نسبت به آخرین اعلان</p></div><input class="inp" id="alPct" inputmode="decimal" value="${fa(alerts.pct,1)}" aria-label="درصد تغییر"></div>
+    <div class="opt"><div><b>قیمت‌ها روی صفحه‌ی قفل</b><p>یک اعلان ثابت و بی‌صدا با همه‌ی قیمت‌ها</p></div><label class="sw"><input type="checkbox" id="lockOn" ${lsGet('bzb_lock',false)?'checked':''} aria-label="قیمت‌ها روی صفحه‌ی قفل"></label></div></div></section>`:''}
   <section class="sec"><h2>داده</h2><div class="card">
     <div class="opt"><div><b>آخرین به‌روزرسانی قیمت</b><p>${S.data?.updated?ago(pubAt(S.data))+' · ساعت '+clock(S.data.updated):'—'}</p></div><button class="btn ghost" id="setRefresh">به‌روزرسانی</button></div>
     <div class="opt"><div><b>منبع داده</b><p dir="ltr" style="text-align:start">github.com/alirezahasheminezhad/Bazarban</p></div></div>
@@ -656,6 +657,7 @@ function onEdit(e){
 }
 let alerts=lsGet('bzb_alerts',{on:false,pct:1});
 $('#view').addEventListener('change',e=>{
+  if(e.target.id==='lockOn'){ lsSet('bzb_lock',e.target.checked); window.BZB?.setLock(e.target.checked); return; }
   if(e.target.id!=='alOn' && e.target.id!=='alPct') return;
   if(e.target.id==='alOn') alerts.on=e.target.checked;
   else alerts.pct=Math.min(Math.max(num(e.target.value)||1,0.1),50);
@@ -696,7 +698,7 @@ setInterval(()=>{ if(!document.hidden) load(); },60*1000);  // فایل ~۳۰ ک
 setInterval(updateStatus,20*1000);  // «۸ دقیقه پیش» ثابت نماند
 
 history.replaceState({tab},'');
-window.BZB?.setCalc(JSON.stringify(CALC)); window.BZB?.setAlerts(alerts.on,alerts.pct);
+window.BZB?.setCalc(JSON.stringify(CALC)); window.BZB?.setAlerts(alerts.on,alerts.pct); window.BZB?.setLock?.(lsGet('bzb_lock',false));
 changed(); loadSeed(); load();
 if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
