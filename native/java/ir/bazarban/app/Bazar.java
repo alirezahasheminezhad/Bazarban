@@ -428,9 +428,15 @@ final class Bazar {
         if (Build.VERSION.SDK_INT >= 33
                 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel ch = new NotificationChannel("lock", "قیمت‌ها روی صفحه‌ی قفل", NotificationManager.IMPORTANCE_LOW);
+            // اعلان «بی‌صدا» را HyperOS و چند رابط دیگر روی صفحه‌ی قفل نشان نمی‌دهند؛ پس سطح عادی ولی بدون صدا و لرزش.
+            // سطح کانالِ ساخته‌شده عوض نمی‌شود، برای همین شناسه تازه است و قبلی پاک می‌شود.
+            NotificationChannel ch = new NotificationChannel("lock2", "قیمت‌ها روی صفحه‌ی قفل", NotificationManager.IMPORTANCE_DEFAULT);
             ch.setShowBadge(false);
+            ch.setSound(null, null);
+            ch.enableVibration(false);
+            ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
             nm.createNotificationChannel(ch);
+            nm.deleteNotificationChannel("lock");
         }
         StringBuilder big = new StringBuilder();
         String title = "", gold = "";
@@ -444,7 +450,7 @@ final class Bazar {
             if (column++ % 2 == 0) big.append(big.length() == 0 ? "\u200F" : "\n\u200F").append(text);
             else big.append("  •  ").append(text);
         }
-        Notification.Builder n = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, "lock") : new Notification.Builder(c);
+        Notification.Builder n = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, "lock2") : new Notification.Builder(c);
         nm.notify(LOCK_ID, n.setSmallIcon(R.drawable.bzb_stat)
                 .setContentTitle(title)
                 .setContentText(gold)
